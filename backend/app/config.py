@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     deepseek_api_key: str = ""
     llm_chat_model: str = "deepseek:deepseek-chat"
-    llm_doc_model: str = "openai:gpt-4o"
+    llm_doc_model: str = "deepseek:deepseek-chat"
     max_tokens_per_conversation: int = 60_000
 
     # Voice

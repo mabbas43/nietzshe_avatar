@@ -1,4 +1,4 @@
-"""Extraction scorers (SPEC section 14).
+"""Extraction and PRD scorers (SPEC section 14).
 
 Fixture `expected` values are matched by type:
 - str  -> exact match, case-insensitive (name, email, budget_range)
@@ -8,11 +8,15 @@ Fixture `expected` values are matched by type:
 Fixture `absent` lists fields the transcript never states; any value there is a hallucination.
 """
 
+import asyncio
+import json
 import re
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, Field, ValidationError
 
+from app.pipeline.prd import missing_sections
 from app.schemas.requirements import REQUIRED_FIELDS, LeadRequirements
 from app.schemas.transcript import TranscriptMessage
 
@@ -80,4 +84,49 @@ def score_extraction(fixture: Fixture, output: dict[str, Any]) -> ExtractionScor
         hallucination=len(hallucinated),
         missed=missed,
         hallucinated=hallucinated,
+    )
+
+
+# --- PRD scorers ---------------------------------------------------------------------
+
+MERMAID_CHECKER = Path(__file__).parent / "mermaid" / "check.mjs"
+
+
+class PRDScore(BaseModel):
+    prd_sections: bool
+    mermaid_valid: bool
+    missing_sections: list[str] = Field(default_factory=list)
+    mermaid_errors: list[str] = Field(default_factory=list)
+
+
+class MermaidCheckerMissing(Exception):
+    pass
+
+
+async def parse_mermaid(sources: list[str]) -> list[str | None]:
+    """Parse with the real mermaid parser: None for each valid source, else its error."""
+    if not (MERMAID_CHECKER.parent / "node_modules").exists():
+        raise MermaidCheckerMissing(f"run `npm ci --prefix {MERMAID_CHECKER.parent}` first")
+    proc = await asyncio.create_subprocess_exec(
+        "node",
+        str(MERMAID_CHECKER),
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    stdout, stderr = await proc.communicate(json.dumps(sources).encode())
+    if proc.returncode != 0:
+        raise RuntimeError(f"mermaid checker failed: {stderr.decode()[-500:]}")
+    return [None if r["ok"] else r["error"] for r in json.loads(stdout)]
+
+
+def score_prd(markdown: str, mermaid_errors: list[str | None]) -> PRDScore:
+    """`mermaid_errors` is parse_mermaid's result for this PRD's mermaid_blocks()."""
+    missing = missing_sections(markdown)
+    errors = [e for e in mermaid_errors if e is not None]
+    return PRDScore(
+        prd_sections=not missing,
+        mermaid_valid=bool(mermaid_errors) and not errors,
+        missing_sections=missing,
+        mermaid_errors=errors if mermaid_errors else ["no mermaid block"],
     )

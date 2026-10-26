@@ -1,5 +1,5 @@
 from evals.run_evals import load_fixtures
-from evals.scorers import Fixture, score_extraction
+from evals.scorers import Fixture, parse_mermaid, score_extraction, score_prd
 
 FIXTURE = Fixture.model_validate(
     {
@@ -65,3 +65,18 @@ def test_invalid_output_is_not_schema_valid() -> None:
     score = score_extraction(FIXTURE, {"budget_range": "lots"})
 
     assert not score.schema_valid
+
+
+async def test_mermaid_checker_parses_valid_and_rejects_broken() -> None:
+    errors = await parse_mermaid(["flowchart LR\n  A --> B", "flowchart LR\n  A[x --> "])
+
+    assert errors[0] is None
+    assert errors[1] is not None
+
+
+def test_score_prd_requires_a_mermaid_block() -> None:
+    score = score_prd("## 1. Summary", [])
+
+    assert not score.prd_sections
+    assert not score.mermaid_valid
+    assert score.mermaid_errors == ["no mermaid block"]
