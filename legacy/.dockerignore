@@ -1,0 +1,14 @@
+.venv/
+# Every env file except the example -- a stray .env.backup must never be
+# baked into an image.
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+.git/
+frontend/
+evals/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/

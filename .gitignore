@@ -1,0 +1,28 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+!.env.example
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# local dev runner
+.dev/
+
+# build artifacts
+*.tsbuildinfo
+node_modules/
+.next/
+
+# test + coverage
+.coverage
+htmlcov/
+
+# old digital-twin project, kept for reference only (its .env files are
+# covered by the rules above)
+legacy/.dev/
+.mypy_cache/
