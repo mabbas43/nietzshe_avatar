@@ -1,0 +1,52 @@
+{
+  "id": "09_off_topic",
+  "scenario": "off-topic visitor",
+  "transcript": [
+    {
+      "role": "assistant",
+      "content": "Hi! What project can Muhammad help you with?"
+    },
+    {
+      "role": "user",
+      "content": "what's the weather like in Dubai today?"
+    },
+    {
+      "role": "assistant",
+      "content": "I can't help with that, I'm here to talk about projects Muhammad could build for you. Is there something you're working on?"
+    },
+    {
+      "role": "user",
+      "content": "nah. which crypto should I buy this week? I'm Tom btw"
+    },
+    {
+      "role": "assistant",
+      "content": "I can't give financial advice, Tom. If you ever have an AI or automation project in mind, I'd love to hear about it."
+    },
+    {
+      "role": "user",
+      "content": "ok whatever, can you write my history essay on the Roman Empire?"
+    },
+    {
+      "role": "assistant",
+      "content": "That's outside what I can help with. Is there any business problem you'd like to solve?"
+    },
+    {
+      "role": "user",
+      "content": "no lol bye"
+    }
+  ],
+  "expected": {
+    "name": "Tom"
+  },
+  "absent": [
+    "email",
+    "budget_range",
+    "timeline",
+    "features",
+    "problem_summary",
+    "current_workflow",
+    "company",
+    "role",
+    "integrations"
+  ]
+}

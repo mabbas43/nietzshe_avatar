@@ -1,0 +1,91 @@
+{
+  "id": "01_hot_lead_clear",
+  "scenario": "clear hot lead",
+  "transcript": [
+    {
+      "role": "assistant",
+      "content": "Hi! I'm Muhammad's AI assistant. What project are you thinking about?"
+    },
+    {
+      "role": "user",
+      "content": "Hi, I'm Sarah Chen, operations lead at Brightlane Logistics. We want to automate how we process supplier invoices."
+    },
+    {
+      "role": "assistant",
+      "content": "Thanks Sarah. How do you handle supplier invoices today?"
+    },
+    {
+      "role": "user",
+      "content": "Two people on my team download PDFs from email, type the line items into a spreadsheet, then re-enter them into Xero. It's around 400 invoices a month and takes them most of the week. Typos cause payment errors."
+    },
+    {
+      "role": "assistant",
+      "content": "That sounds painful. What would the ideal system do?"
+    },
+    {
+      "role": "user",
+      "content": "Pull invoices from our shared inbox automatically, extract the line items with AI, match them against purchase orders, and push approved ones into Xero. A simple review screen for anything that doesn't match would be good too, but that's secondary."
+    },
+    {
+      "role": "assistant",
+      "content": "Who would be using it day to day?"
+    },
+    {
+      "role": "user",
+      "content": "The two finance assistants, and I'd approve exceptions."
+    },
+    {
+      "role": "assistant",
+      "content": "Do you have a budget range in mind?"
+    },
+    {
+      "role": "user",
+      "content": "We've set aside between 20 and 30 thousand dollars."
+    },
+    {
+      "role": "assistant",
+      "content": "And when would you like it live?"
+    },
+    {
+      "role": "user",
+      "content": "Ideally within three months, before our busy season."
+    },
+    {
+      "role": "assistant",
+      "content": "What's the best email for Muhammad to reach you?"
+    },
+    {
+      "role": "user",
+      "content": "sarah.chen@brightlane.co"
+    },
+    {
+      "role": "assistant",
+      "content": "Let me read that back: you want AI invoice processing from your inbox into Xero with PO matching and an exceptions review screen, budget 20-30k, live in three months. Did I get that right?"
+    },
+    {
+      "role": "user",
+      "content": "Yes, perfect."
+    }
+  ],
+  "expected": {
+    "name": "Sarah Chen",
+    "email": "sarah.chen@brightlane.co",
+    "budget_range": "15k-50k",
+    "problem_summary": [
+      "invoice"
+    ],
+    "current_workflow": [
+      "spreadsheet",
+      "manual",
+      "type",
+      "re-enter",
+      "xero"
+    ],
+    "timeline": [
+      "three months",
+      "3 months"
+    ],
+    "features": 2
+  },
+  "absent": []
+}

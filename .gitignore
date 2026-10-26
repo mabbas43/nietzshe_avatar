@@ -26,3 +26,6 @@ htmlcov/
 # covered by the rules above)
 legacy/.dev/
 .mypy_cache/
+
+# eval run output
+backend/evals/results/

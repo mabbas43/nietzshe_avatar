@@ -1,0 +1,85 @@
+{
+  "id": "04_asks_price",
+  "scenario": "visitor asks price",
+  "transcript": [
+    {
+      "role": "assistant",
+      "content": "Hi! What can Muhammad help you build?"
+    },
+    {
+      "role": "user",
+      "content": "How much do you charge for a chatbot?"
+    },
+    {
+      "role": "assistant",
+      "content": "Muhammad will send a proper estimate after reviewing your requirements. What would the chatbot do?"
+    },
+    {
+      "role": "user",
+      "content": "Answer customer questions on our website about orders and returns. Our support inbox is drowning."
+    },
+    {
+      "role": "assistant",
+      "content": "How does your team handle those questions now?"
+    },
+    {
+      "role": "user",
+      "content": "Three support agents answer emails by hand, mostly the same ten questions about order status and return policy. Replies take a day or more."
+    },
+    {
+      "role": "assistant",
+      "content": "Should the chatbot connect to any systems?"
+    },
+    {
+      "role": "user",
+      "content": "Yes, it needs to look up order status in Shopify, and hand off to a human in Zendesk if it can't answer."
+    },
+    {
+      "role": "assistant",
+      "content": "Do you have a budget range?"
+    },
+    {
+      "role": "user",
+      "content": "Come on, just give me a ballpark. Fine, we were thinking around 3 to 4 thousand dollars."
+    },
+    {
+      "role": "assistant",
+      "content": "Thanks. Muhammad will confirm the estimate himself. What's your timeline?"
+    },
+    {
+      "role": "user",
+      "content": "Before Black Friday, so roughly six weeks."
+    },
+    {
+      "role": "assistant",
+      "content": "And your name and email?"
+    },
+    {
+      "role": "user",
+      "content": "Marco Rossi, marco@lunashoes.com. I'm the founder of Luna Shoes."
+    }
+  ],
+  "expected": {
+    "name": "Marco Rossi",
+    "email": "marco@lunashoes.com",
+    "budget_range": "1k-5k",
+    "problem_summary": [
+      "support",
+      "question",
+      "chatbot"
+    ],
+    "current_workflow": [
+      "email",
+      "agent",
+      "by hand",
+      "manual"
+    ],
+    "timeline": [
+      "black friday",
+      "six weeks",
+      "6 weeks"
+    ],
+    "features": 1
+  },
+  "absent": []
+}

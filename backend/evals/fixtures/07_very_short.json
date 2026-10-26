@@ -1,0 +1,35 @@
+{
+  "id": "07_very_short",
+  "scenario": "very short conversation",
+  "transcript": [
+    {
+      "role": "assistant",
+      "content": "Hi! What are you working on?"
+    },
+    {
+      "role": "user",
+      "content": "need an AI chatbot for my dental clinic website. email me: dr.nguyen@smileclinic.com"
+    },
+    {
+      "role": "assistant",
+      "content": "Thanks! Could you tell me a bit more about what it should do?"
+    },
+    {
+      "role": "user",
+      "content": "sorry, in a hurry. bye"
+    }
+  ],
+  "expected": {
+    "email": "dr.nguyen@smileclinic.com",
+    "problem_summary": [
+      "chatbot",
+      "dental"
+    ]
+  },
+  "absent": [
+    "budget_range",
+    "timeline",
+    "current_workflow",
+    "integrations"
+  ]
+}

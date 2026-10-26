@@ -1,0 +1,74 @@
+{
+  "id": "10_two_projects",
+  "scenario": "two-project visitor",
+  "transcript": [
+    {
+      "role": "assistant",
+      "content": "Hi! What are you thinking of building?"
+    },
+    {
+      "role": "user",
+      "content": "I'm Hannah Weber, I run a recruitment agency called TalentBridge. I actually have two things in mind."
+    },
+    {
+      "role": "assistant",
+      "content": "Great, Hannah. What's the first one?"
+    },
+    {
+      "role": "user",
+      "content": "First and most urgent: screening CVs. We get around 300 applications per role and my recruiters read every one manually in our ATS, Greenhouse. I want AI to score and shortlist candidates against the job description."
+    },
+    {
+      "role": "assistant",
+      "content": "And the second?"
+    },
+    {
+      "role": "user",
+      "content": "Later on, a chatbot on our careers page that answers candidate questions about open roles. That one can wait."
+    },
+    {
+      "role": "assistant",
+      "content": "Let's focus on the CV screening first. What's your budget for that?"
+    },
+    {
+      "role": "user",
+      "content": "For the screening tool, 10 to 12 thousand dollars."
+    },
+    {
+      "role": "assistant",
+      "content": "And timeline?"
+    },
+    {
+      "role": "user",
+      "content": "We'd want it by the end of the quarter."
+    },
+    {
+      "role": "assistant",
+      "content": "What email should Muhammad use?"
+    },
+    {
+      "role": "user",
+      "content": "hannah@talentbridge.com"
+    }
+  ],
+  "expected": {
+    "name": "Hannah Weber",
+    "email": "hannah@talentbridge.com",
+    "budget_range": "5k-15k",
+    "problem_summary": [
+      "cv",
+      "screen",
+      "applica"
+    ],
+    "current_workflow": [
+      "manual",
+      "read",
+      "greenhouse"
+    ],
+    "timeline": [
+      "quarter"
+    ],
+    "features": 2
+  },
+  "absent": []
+}

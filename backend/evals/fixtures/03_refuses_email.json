@@ -1,0 +1,81 @@
+{
+  "id": "03_refuses_email",
+  "scenario": "visitor refuses email",
+  "transcript": [
+    {
+      "role": "assistant",
+      "content": "Hi! What are you working on?"
+    },
+    {
+      "role": "user",
+      "content": "I'm Priya. I run a physiotherapy clinic and our appointment reminders are a mess."
+    },
+    {
+      "role": "assistant",
+      "content": "How do you send reminders today, Priya?"
+    },
+    {
+      "role": "user",
+      "content": "Our receptionist calls every patient the day before. It takes her about two hours a day and people still no-show."
+    },
+    {
+      "role": "assistant",
+      "content": "What would you want the new system to do?"
+    },
+    {
+      "role": "user",
+      "content": "Send automatic WhatsApp reminders, let patients confirm or reschedule by replying, and update our booking calendar."
+    },
+    {
+      "role": "assistant",
+      "content": "When would you like this running?"
+    },
+    {
+      "role": "user",
+      "content": "Next month if possible."
+    },
+    {
+      "role": "assistant",
+      "content": "Any budget range in mind?"
+    },
+    {
+      "role": "user",
+      "content": "Not sure honestly, I'd need to see options."
+    },
+    {
+      "role": "assistant",
+      "content": "Understood. What email should Muhammad use to send you a proposal?"
+    },
+    {
+      "role": "user",
+      "content": "I'd rather not give my email yet."
+    },
+    {
+      "role": "assistant",
+      "content": "No problem at all. Thanks for sharing the details, Priya."
+    }
+  ],
+  "expected": {
+    "name": "Priya",
+    "problem_summary": [
+      "reminder",
+      "no-show",
+      "appointment"
+    ],
+    "current_workflow": [
+      "call",
+      "receptionist"
+    ],
+    "timeline": [
+      "next month",
+      "month"
+    ],
+    "features": 2
+  },
+  "absent": [
+    "email",
+    "budget_range",
+    "company",
+    "role"
+  ]
+}

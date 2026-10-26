@@ -1,0 +1,65 @@
+{
+  "id": "02_vague_cold_lead",
+  "scenario": "vague cold lead",
+  "transcript": [
+    {
+      "role": "assistant",
+      "content": "Hi! What project can Muhammad help you with?"
+    },
+    {
+      "role": "user",
+      "content": "hey, I'm Jake. I'm just kind of exploring AI stuff, not really sure yet."
+    },
+    {
+      "role": "assistant",
+      "content": "No problem, Jake. Is there anything in your work or business that feels slow or repetitive?"
+    },
+    {
+      "role": "user",
+      "content": "eh, maybe? I have a small online shop, I guess AI could do something for it. Haven't thought about it much."
+    },
+    {
+      "role": "assistant",
+      "content": "What does running the shop look like day to day?"
+    },
+    {
+      "role": "user",
+      "content": "it's fine honestly, nothing major. I was just curious what's possible."
+    },
+    {
+      "role": "assistant",
+      "content": "Fair enough. Would you like Muhammad to send you some ideas? What's your email?"
+    },
+    {
+      "role": "user",
+      "content": "sure, jake.r@mailbox.org"
+    },
+    {
+      "role": "assistant",
+      "content": "Thanks! Do you have a rough budget or timeline in mind?"
+    },
+    {
+      "role": "user",
+      "content": "nah, not really. just browsing."
+    }
+  ],
+  "expected": {
+    "name": "Jake",
+    "email": "jake.r@mailbox.org",
+    "problem_summary": [
+      "shop",
+      "explor",
+      "curious",
+      "not sure",
+      "unsure"
+    ]
+  },
+  "absent": [
+    "budget_range",
+    "timeline",
+    "features",
+    "company",
+    "role",
+    "integrations"
+  ]
+}

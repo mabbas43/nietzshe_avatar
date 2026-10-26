@@ -1,0 +1,75 @@
+{
+  "id": "06_non_native_phrasing",
+  "scenario": "non-English-native phrasing",
+  "transcript": [
+    {
+      "role": "assistant",
+      "content": "Hello! What project can Muhammad help with?"
+    },
+    {
+      "role": "user",
+      "content": "hello, my name is Ahmed Karimi. we are small company making furnitures, i want system for take orders from customers more easy."
+    },
+    {
+      "role": "assistant",
+      "content": "Thanks Ahmed. How do customers place orders today?"
+    },
+    {
+      "role": "user",
+      "content": "now customers send message on instagram and whatsapp, my brother write all in notebook and many times order is lost or wrong size."
+    },
+    {
+      "role": "assistant",
+      "content": "What should the new system do?"
+    },
+    {
+      "role": "user",
+      "content": "customer choose furniture and size on website form, system save order and send to us notification, also customer get message when order is ready."
+    },
+    {
+      "role": "assistant",
+      "content": "Do you have budget in mind?"
+    },
+    {
+      "role": "user",
+      "content": "maybe 8000 euro is ok for us."
+    },
+    {
+      "role": "assistant",
+      "content": "And when do you need it?"
+    },
+    {
+      "role": "user",
+      "content": "in 2 month will be good."
+    },
+    {
+      "role": "assistant",
+      "content": "What is your email?"
+    },
+    {
+      "role": "user",
+      "content": "ahmed.karimi@woodhaus.de"
+    }
+  ],
+  "expected": {
+    "name": "Ahmed Karimi",
+    "email": "ahmed.karimi@woodhaus.de",
+    "budget_range": "5k-15k",
+    "problem_summary": [
+      "order"
+    ],
+    "current_workflow": [
+      "notebook",
+      "instagram",
+      "whatsapp"
+    ],
+    "timeline": [
+      "2 month",
+      "two month"
+    ],
+    "features": 2
+  },
+  "absent": [
+    "role"
+  ]
+}

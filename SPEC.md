@@ -37,7 +37,7 @@ Do not build these. If a task seems to need one, stop and flag it.
 | Frontend | Next.js 15 (App Router), TypeScript, Tailwind CSS |
 | Backend | Python 3.12, FastAPI, Pydantic v2, managed with `uv` |
 | Agent orchestration | LangGraph |
-| LLM | Provider-agnostic via a thin client wrapper. Two models, set by env: `LLM_CHAT_MODEL` (fast, cheap, for live conversation) and `LLM_DOC_MODEL` (stronger, for extraction + PRD) |
+| LLM | Provider-agnostic via a thin client wrapper. Providers: OpenAI and DeepSeek (both via the OpenAI-compatible API). Two models, set by env as `<provider>:<model>`: `LLM_CHAT_MODEL` (fast, cheap, for live conversation, default `deepseek:deepseek-chat`) and `LLM_DOC_MODEL` (stronger, for extraction + PRD, default `openai:gpt-4o`) |
 | STT | Streaming STT provider behind an interface (default: Deepgram) |
 | TTS | Streaming TTS provider behind an interface (default: Cartesia or ElevenLabs) |
 | Voice transport | Browser ↔ backend WebSocket (PCM16 audio frames). Port logic from existing `audio_pipeline.py` / `calls.py` where useful |
@@ -412,11 +412,11 @@ Eval pass bar for v1: field_recall ≥ 0.85 average, hallucination = 0, schema_v
 ## 16. Environment variables (`.env.example`)
 
 ```
-# LLM
-LLM_PROVIDER=
-LLM_API_KEY=
-LLM_CHAT_MODEL=
-LLM_DOC_MODEL=
+# LLM. Models are "<provider>:<model>"; providers: openai, deepseek
+OPENAI_API_KEY=
+DEEPSEEK_API_KEY=
+LLM_CHAT_MODEL=deepseek:deepseek-chat
+LLM_DOC_MODEL=openai:gpt-4o
 MAX_TOKENS_PER_CONVERSATION=60000
 
 # Voice

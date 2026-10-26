@@ -13,11 +13,11 @@ class Settings(BaseSettings):
     # env_ignore_empty: blank keys in .env (e.g. NOTIFY_EMAIL=) fall back to the defaults.
     model_config = SettingsConfigDict(env_file=_ROOT_ENV, env_ignore_empty=True, extra="ignore")
 
-    # LLM
-    llm_provider: str = ""
-    llm_api_key: str = ""
-    llm_chat_model: str = ""
-    llm_doc_model: str = ""
+    # LLM. Models are "<provider>:<model>", e.g. "deepseek:deepseek-chat" or "openai:gpt-4o".
+    openai_api_key: str = ""
+    deepseek_api_key: str = ""
+    llm_chat_model: str = "deepseek:deepseek-chat"
+    llm_doc_model: str = "openai:gpt-4o"
     max_tokens_per_conversation: int = 60_000
 
     # Voice

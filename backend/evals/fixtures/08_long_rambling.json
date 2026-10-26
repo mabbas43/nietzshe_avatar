@@ -1,0 +1,82 @@
+{
+  "id": "08_long_rambling",
+  "scenario": "very long rambling conversation",
+  "transcript": [
+    {
+      "role": "assistant",
+      "content": "Hi! What project are you thinking about?"
+    },
+    {
+      "role": "user",
+      "content": "Oh where do I start. So I'm Beatriz Alves, I run a property management company, well, it's my dad's company originally, he started it in the 90s with two buildings and now we have about 60 rental units across Lisbon. Anyway, the reason I'm here is maintenance requests."
+    },
+    {
+      "role": "assistant",
+      "content": "Tell me about maintenance requests. How do they work today?"
+    },
+    {
+      "role": "user",
+      "content": "Tenants call me, or text me, or sometimes email, sometimes they tell the cleaner who tells me, it's chaos. I keep a big Excel file, colour coded, which my dad thinks is high tech, ha. Then I phone a plumber or electrician, and I have to chase them, and chase the tenant to be home. Last winter a boiler took three weeks to fix because the request got lost in my WhatsApp. I actually lost a good tenant over that one, which still annoys me because she'd been with us six years."
+    },
+    {
+      "role": "assistant",
+      "content": "That sounds stressful. What would a better system look like?"
+    },
+    {
+      "role": "user",
+      "content": "Tenants should report problems in one place, maybe a simple web form or WhatsApp bot, with photos. Then it should sort them by urgency, I love the idea of AI figuring out if it's an emergency. And assign them to the right contractor automatically. Oh and also keep tenants updated on the status. My cousin uses some app for his restaurant bookings that sends updates, something like that. Also I'd love monthly reports but that's a nice to have."
+    },
+    {
+      "role": "assistant",
+      "content": "Who would use it besides you and the tenants?"
+    },
+    {
+      "role": "user",
+      "content": "The contractors, about eight of them. And my assistant Rui part time."
+    },
+    {
+      "role": "assistant",
+      "content": "When would you like it ready?"
+    },
+    {
+      "role": "user",
+      "content": "I was going to say June, but honestly with summer holidays, let's say end of August."
+    },
+    {
+      "role": "assistant",
+      "content": "And budget?"
+    },
+    {
+      "role": "user",
+      "content": "My dad will faint but we've set aside about 20 thousand euros for this, maybe a bit more if it's really good. Sorry, I talk a lot."
+    },
+    {
+      "role": "assistant",
+      "content": "Not at all, this is really helpful! What's your email?"
+    },
+    {
+      "role": "user",
+      "content": "beatriz@alvesproperty.pt"
+    }
+  ],
+  "expected": {
+    "name": "Beatriz Alves",
+    "email": "beatriz@alvesproperty.pt",
+    "budget_range": "15k-50k",
+    "problem_summary": [
+      "maintenance"
+    ],
+    "current_workflow": [
+      "excel",
+      "call",
+      "text",
+      "whatsapp",
+      "chase"
+    ],
+    "timeline": [
+      "august"
+    ],
+    "features": 3
+  },
+  "absent": []
+}
