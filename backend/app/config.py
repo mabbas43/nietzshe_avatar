@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     resend_api_key: str = ""
     notify_email: EmailStr | None = None
     from_email: EmailStr | None = None
+    # Dev only: where emails are written when Resend isn't configured.
+    outbox_dir: str = str(Path(__file__).resolve().parents[1] / "outbox")
 
     # App
     allowed_origins: Annotated[list[str], NoDecode] = Field(

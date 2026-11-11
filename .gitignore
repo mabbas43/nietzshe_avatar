@@ -29,3 +29,6 @@ legacy/.dev/
 
 # eval run output
 backend/evals/results/
+
+# dev email outbox (used when Resend is not configured)
+backend/outbox/
