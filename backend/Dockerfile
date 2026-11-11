@@ -23,4 +23,6 @@ USER app
 
 ENV PORT=8000
 EXPOSE 8000
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT}"]
+# --proxy-headers: behind Render's proxy, take the client IP from X-Forwarded-For so the
+# per-IP rate limit sees visitors, not the proxy. Render terminates TLS, including wss://.
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --proxy-headers --forwarded-allow-ips='*'"]
