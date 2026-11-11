@@ -34,6 +34,15 @@ async function errorFrom(response: Response): Promise<ApiError> {
   return new ApiError(detail, response.status);
 }
 
+/** What to tell the visitor when a conversation can't be started. */
+export function describeStartError(error: unknown): string {
+  // 429 carries a friendly message from the server (the hourly conversation limit).
+  if (error instanceof ApiError && error.status === 429) {
+    return error.message;
+  }
+  return "Couldn't reach the assistant. Check your connection and try again.";
+}
+
 export async function createConversation(
   channel: Channel = "text",
 ): Promise<Conversation> {

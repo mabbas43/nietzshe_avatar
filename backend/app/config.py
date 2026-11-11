@@ -42,6 +42,10 @@ class Settings(BaseSettings):
         default_factory=lambda: ["http://localhost:3000"]
     )
     env: Literal["dev", "test", "prod"] = "dev"
+    # Mixed into the IP hash so stored hashes can't be reversed by hashing every IPv4 address.
+    ip_hash_salt: str = ""
+    # SPEC section 15: new conversations allowed per IP hash per hour.
+    max_conversations_per_ip_per_hour: int = 3
 
     @field_validator("allowed_origins", mode="before")
     @classmethod

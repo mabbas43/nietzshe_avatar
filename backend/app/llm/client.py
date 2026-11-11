@@ -54,21 +54,46 @@ class Usage:
         return self.prompt_tokens + self.completion_tokens
 
 
+# USD per 1M tokens (input, output), keyed by "<provider>:<model>". Estimates for cost
+# logging only: check the providers' pricing pages and update when they change. Unknown
+# models are logged with cost "unknown" rather than guessed.
+PRICES_PER_MTOK: dict[str, tuple[float, float]] = {
+    "deepseek:deepseek-chat": (0.28, 0.42),
+    "openai:gpt-4o": (2.50, 10.00),
+    "openai:gpt-4o-mini": (0.15, 0.60),
+    "openai:gpt-4.1": (2.00, 8.00),
+    "openai:gpt-4.1-mini": (0.40, 1.60),
+}
+
+
+def estimate_cost(model_spec: str, usage: Usage) -> float | None:
+    prices = PRICES_PER_MTOK.get(model_spec)
+    if prices is None:
+        return None
+    return (usage.prompt_tokens * prices[0] + usage.completion_tokens * prices[1]) / 1_000_000
+
+
 @dataclass
 class TokenBudget:
-    """Running token count for one conversation, checked before every call."""
+    """Running token count (and estimated cost) for one conversation or pipeline run."""
 
     limit: int
     used: int = 0
     calls: list[Usage] = field(default_factory=list)
+    cost_usd: float = 0.0
+    cost_known: bool = True  # False once any call used a model missing from the price table
 
     def check(self) -> None:
         if self.used >= self.limit:
             raise TokenLimitExceeded(f"used {self.used} of {self.limit} tokens")
 
-    def add(self, usage: Usage) -> None:
+    def add(self, usage: Usage, cost: float | None = None) -> None:
         self.used += usage.total_tokens
         self.calls.append(usage)
+        if cost is None:
+            self.cost_known = False
+        else:
+            self.cost_usd += cost
 
 
 @dataclass(frozen=True)
@@ -216,16 +241,32 @@ class LLMClient:
     def new_budget(self) -> TokenBudget:
         return TokenBudget(limit=self.max_tokens_per_conversation)
 
-    def _resolve(self, role: ModelRole) -> tuple[LLMProvider, str]:
-        spec = (
+    def _spec(self, role: ModelRole) -> str:
+        return (
             self._settings.llm_chat_model
             if role is ModelRole.CHAT
             else self._settings.llm_doc_model
         )
-        provider_name, model = parse_model(spec)
+
+    def _resolve(self, role: ModelRole) -> tuple[LLMProvider, str]:
+        provider_name, model = parse_model(self._spec(role))
         if provider_name not in self._providers:
             self._providers[provider_name] = _build_provider(provider_name, self._settings)
         return self._providers[provider_name], model
+
+    def _record(self, role: ModelRole, usage: Usage, budget: TokenBudget | None, kind: str) -> None:
+        cost = estimate_cost(self._spec(role), usage)
+        if budget is not None:
+            budget.add(usage, cost)
+        logger.info(
+            "llm %s role=%s model=%s prompt_tokens=%d completion_tokens=%d cost_usd=%s",
+            kind,
+            role.value,
+            self._spec(role),
+            usage.prompt_tokens,
+            usage.completion_tokens,
+            "unknown" if cost is None else f"{cost:.6f}",
+        )
 
     async def complete(
         self,
@@ -242,15 +283,7 @@ class LLMClient:
         response = await provider.complete(
             model=model, messages=messages, json_schema=json_schema, temperature=temperature
         )
-        if budget is not None:
-            budget.add(response.usage)
-        logger.info(
-            "llm call role=%s model=%s prompt_tokens=%d completion_tokens=%d",
-            role.value,
-            model,
-            response.usage.prompt_tokens,
-            response.usage.completion_tokens,
-        )
+        self._record(role, response.usage, budget, "call")
         return response.text
 
     async def stream(
@@ -273,15 +306,7 @@ class LLMClient:
                 yield delta
         finally:
             usage = usage_out[0] if usage_out else Usage()
-            if budget is not None:
-                budget.add(usage)
-            logger.info(
-                "llm stream role=%s model=%s prompt_tokens=%d completion_tokens=%d",
-                role.value,
-                model,
-                usage.prompt_tokens,
-                usage.completion_tokens,
-            )
+            self._record(role, usage, budget, "stream")
 
     async def structured[T: BaseModel](
         self,

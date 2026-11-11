@@ -9,7 +9,12 @@ import {
   useState,
 } from "react";
 
-import { createConversation, endConversation, sendMessage } from "@/lib/api";
+import {
+  createConversation,
+  describeStartError,
+  endConversation,
+  sendMessage,
+} from "@/lib/api";
 
 const MAX_CHARS = 2000;
 
@@ -82,11 +87,9 @@ export function ChatView({
       conversationId.current = conversation.conversationId;
       add("assistant", conversation.greeting);
       setPhase("ready");
-    } catch {
+    } catch (error) {
       setPhase("failed");
-      setNotice(
-        "Couldn't reach the assistant. Check your connection and try again.",
-      );
+      setNotice(describeStartError(error));
     }
   }, [add]);
 

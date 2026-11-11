@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.config import get_settings
 from app.db.models import Channel, Conversation, ConversationStatus, Lead, Message, MessageRole
 from app.llm.client import LLMClient, LLMError, ProviderResponse
+from app.logging_setup import conversation_context, setup_logging
 from app.pipeline.extractor import extract_requirements
 from app.pipeline.notify import EmailSender, failure_email, lead_email, make_sender
 from app.pipeline.prd import generate_prd
@@ -92,7 +93,21 @@ async def run_pipeline(
     llm: LLMClient,
     sender: EmailSender,
 ) -> PipelineResult:
+    with conversation_context(conversation_id):
+        return await _run_pipeline(conversation_id, sessions=sessions, llm=llm, sender=sender)
+
+
+async def _run_pipeline(
+    conversation_id: uuid.UUID,
+    *,
+    sessions: async_sessionmaker[AsyncSession],
+    llm: LLMClient,
+    sender: EmailSender,
+) -> PipelineResult:
     started = time.monotonic()
+    # The doc-model calls get their own budget: the visitor's chat budget is spent by now, and
+    # a long conversation must still get its PRD.
+    budget = llm.new_budget()
     async with sessions() as session:
         current = await _claim(session, conversation_id)
         if current is not None:
@@ -105,8 +120,8 @@ async def run_pipeline(
                 select(Lead).where(Lead.conversation_id == conversation_id)
             )
             if lead_row is None:
-                requirements = await extract_requirements(messages, llm)
-                prd = await generate_prd(requirements, llm)
+                requirements = await extract_requirements(messages, llm, budget=budget)
+                prd = await generate_prd(requirements, llm, budget=budget)
                 await session.execute(
                     insert(Lead)
                     .values(
@@ -148,7 +163,12 @@ async def run_pipeline(
             )
 
     seconds = time.monotonic() - started
-    logger.info("pipeline done for %s in %.1fs", conversation_id, seconds)
+    logger.info(
+        "pipeline done in %.1fs tokens=%d cost_usd=%s",
+        seconds,
+        budget.used,
+        f"{budget.cost_usd:.6f}" if budget.cost_known else "unknown",
+    )
     return PipelineResult(ConversationStatus.DONE, ran=True, seconds=seconds)
 
 
@@ -218,7 +238,7 @@ async def _main(argv: list[str]) -> int:
         "--simulate-llm-outage", action="store_true", help="make every LLM call fail"
     )
     args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    setup_logging(json_output=False)
 
     settings = get_settings()
     providers: dict[str, Any] | None = None

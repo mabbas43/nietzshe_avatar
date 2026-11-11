@@ -28,7 +28,14 @@ from app.agent.guardrails import (
     check_sentence,
     classify_input,
 )
-from app.agent.state import ABUSE_LIMIT, MAX_TURNS, EndReason, IntakeState, TurnSignals
+from app.agent.state import (
+    ABUSE_LIMIT,
+    MAX_MESSAGES,
+    MAX_TURNS,
+    EndReason,
+    IntakeState,
+    TurnSignals,
+)
 from app.llm.client import (
     ChatMessage,
     LLMClient,
@@ -131,7 +138,8 @@ def end_reason(state: IntakeState) -> EndReason | None:
         return "complete"
     if signals.wants_to_end and ("email" not in state["missing"] or state["asked_email_at_end"]):
         return "visitor_left"
-    if state["turn_count"] >= MAX_TURNS:
+    # Close now if, after this reply (+1), another visitor/assistant pair (+2) wouldn't fit.
+    if state["turn_count"] >= MAX_TURNS or len(state["messages"]) + 3 > MAX_MESSAGES:
         return "turn_limit"
     return None
 

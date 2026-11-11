@@ -2,7 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { createConversation, endConversation, voiceSocketUrl } from "@/lib/api";
+import {
+  createConversation,
+  describeStartError,
+  endConversation,
+  voiceSocketUrl,
+} from "@/lib/api";
 import { MicCapture, MicError, PcmPlayer } from "@/lib/audio";
 
 import type { TranscriptLine } from "./ChatView";
@@ -171,11 +176,9 @@ export function VoiceView({
     try {
       const conversation = await createConversation("voice");
       conversationId.current = conversation.conversationId;
-    } catch {
+    } catch (error) {
       setPhaseBoth("failed");
-      setNotice(
-        "Couldn't reach the assistant. Check your connection and try again.",
-      );
+      setNotice(describeStartError(error));
       teardown();
       return;
     }

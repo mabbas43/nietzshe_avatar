@@ -5,6 +5,7 @@ import hashlib
 import logging
 import uuid
 from collections.abc import AsyncIterator
+from datetime import timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
@@ -14,14 +15,18 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.background import BackgroundTask
 
 from app.agent import prompts
+from app.agent.guardrails import sanitize_user_text
 from app.agent.service import (
     ConversationClosed,
     ConversationNotFound,
+    EmptyMessage,
+    count_recent_conversations,
     end_conversation,
     get_status,
     handle_message,
     start_conversation,
 )
+from app.config import get_settings
 from app.db.models import Channel, ConversationStatus
 from app.deps import get_llm, get_sender, get_sessions
 from app.llm.client import LLMClient, LLMError
@@ -46,10 +51,19 @@ LLM = Annotated[LLMClient, Depends(get_llm)]
 Sender = Annotated[EmailSender, Depends(get_sender)]
 
 
-def hash_ip(request: Request) -> str | None:
-    """sha256 of the client IP, for rate limiting. The raw IP is never stored."""
+RATE_LIMIT_MESSAGE = (
+    "You've started a few conversations recently. Please try again in a little while, or "
+    "reach Muhammad through the site."
+)
+
+
+def hash_ip(request: Request, salt: str) -> str | None:
+    """Salted sha256 of the client IP, for rate limiting. The raw IP is never stored.
+
+    Behind Render's proxy, uvicorn's --proxy-headers puts the real client IP in request.client.
+    """
     host = request.client.host if request.client else None
-    return hashlib.sha256(host.encode()).hexdigest() if host else None
+    return hashlib.sha256(f"{salt}:{host}".encode()).hexdigest() if host else None
 
 
 def _sse(event: BaseModel) -> str:
@@ -60,7 +74,14 @@ def _sse(event: BaseModel) -> str:
 async def create_conversation(
     body: CreateConversationRequest, request: Request, sessions: Sessions
 ) -> CreateConversationResponse:
-    conversation_id = await start_conversation(sessions, Channel(body.channel), hash_ip(request))
+    settings = get_settings()
+    ip_hash = hash_ip(request, settings.ip_hash_salt)
+    if ip_hash is not None:
+        recent = await count_recent_conversations(sessions, ip_hash, timedelta(hours=1))
+        if recent >= settings.max_conversations_per_ip_per_hour:
+            logger.info("rate limit: %d conversations from one IP hash in the last hour", recent)
+            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, RATE_LIMIT_MESSAGE)
+    conversation_id = await start_conversation(sessions, Channel(body.channel), ip_hash)
     return CreateConversationResponse(conversation_id=conversation_id, greeting=prompts.GREETING)
 
 
@@ -78,6 +99,8 @@ async def post_message(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "conversation not found") from exc
     if current is not ConversationStatus.ACTIVE:
         raise HTTPException(status.HTTP_409_CONFLICT, "conversation has ended")
+    if not sanitize_user_text(body.content):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "message is empty")
 
     queue: asyncio.Queue[BaseModel | None] = asyncio.Queue()
     first = True
@@ -91,6 +114,9 @@ async def post_message(
         try:
             result = await handle_message(sessions, llm, conversation_id, body.content, emit)
             await queue.put(DoneEvent(ended=result.ended))
+        except EmptyMessage:
+            await queue.put(ErrorEvent(message="That message was empty."))
+            await queue.put(DoneEvent(ended=False))
         except ConversationClosed:
             await queue.put(ErrorEvent(message="This conversation has ended."))
             await queue.put(DoneEvent(ended=True))

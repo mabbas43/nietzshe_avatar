@@ -403,7 +403,7 @@ Eval pass bar for v1: field_recall ≥ 0.85 average, hallucination = 0, schema_v
 
 ## 15. Security & cost controls
 
-- Rate limit: max 3 new conversations per IP hash per hour; max 30 messages per conversation.
+- Rate limit: max 3 new conversations per IP hash per hour (salted with `IP_HASH_SALT`; limit configurable via `MAX_CONVERSATIONS_PER_IP_PER_HOUR`); max 30 messages per conversation, counting both roles including the greeting. The agent closes gracefully on the reply after which another exchange wouldn't fit (~14 visitor turns), with `end_reason="turn_limit"`.
 - `MAX_TOKENS_PER_CONVERSATION` (default 60,000) — enforced in `llm/client.py`, ends conversation gracefully when hit.
 - Voice hard cap: 10 minutes.
 - CORS: only the site's domain.
@@ -441,6 +441,10 @@ FROM_EMAIL=
 # App
 ALLOWED_ORIGINS=http://localhost:3000
 ENV=dev
+
+# Rate limiting
+IP_HASH_SALT=change-me
+MAX_CONVERSATIONS_PER_IP_PER_HOUR=3
 ```
 
 ---

@@ -155,3 +155,32 @@ class SentenceSplitter:
     def flush(self) -> list[str]:
         rest, self._buffer = self._buffer.strip(), ""
         return [rest] if rest else []
+
+
+# --- input sanitising (SPEC section 15) ---------------------------------------------------
+
+_HTML_TAG = re.compile(r"<[^>\n]{0,200}>")
+_MD_IMAGE_OR_LINK = re.compile(r"!?\[([^\]\n]*)\]\([^)\n]*\)")
+_MD_FENCE = re.compile(r"```[a-zA-Z0-9]*")
+# Emphasis markers only when they wrap text at word boundaries, so jake_r@mail_box.org survives.
+_MD_EMPHASIS = re.compile(r"(?<![\w*_~`])(\*\*|__|\*|_|~~|`)(?=\S)(.+?)(?<=\S)\1(?![\w*_~`])")
+_MD_LINE_PREFIX = re.compile(r"^[ \t]*(#{1,6}[ \t]+|>[ \t]?|[-*+][ \t]+(?=\S))", re.MULTILINE)
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def sanitize_user_text(text: str, max_chars: int = 2000) -> str:
+    """Strip HTML and markdown formatting from visitor input before it's stored.
+
+    Keeps the words (link text, emphasised text, list items); drops the markup. Emails and
+    URLs written as plain text are left alone.
+    """
+    text = _CONTROL.sub("", text)
+    text = _HTML_TAG.sub("", text)
+    text = _MD_IMAGE_OR_LINK.sub(r"\1", text)
+    text = _MD_FENCE.sub("", text)
+    for _ in range(3):  # nested emphasis like **_x_**
+        text = _MD_EMPHASIS.sub(r"\2", text)
+    text = _MD_LINE_PREFIX.sub("", text)
+    text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip()[:max_chars]

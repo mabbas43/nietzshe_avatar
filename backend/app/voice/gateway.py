@@ -39,6 +39,7 @@ from app.config import get_settings
 from app.db.models import ConversationStatus
 from app.deps import get_llm, get_sender, get_sessions, get_stt, get_tts
 from app.llm.client import LLMClient, LLMError
+from app.logging_setup import conversation_context
 from app.pipeline.notify import EmailSender
 from app.pipeline.run import run_pipeline_if_ended
 from app.voice.stt import STTError, STTEvent, STTProvider, STTStream
@@ -386,7 +387,8 @@ async def voice(
         return
     session = VoiceSession(websocket, conversation_id, sessions, llm, sender, stt, tts)
     try:
-        await session.run()
+        with conversation_context(conversation_id):
+            await session.run()
     finally:
         if websocket.client_state is WebSocketState.CONNECTED and not session.ended:
             with contextlib.suppress(Exception):

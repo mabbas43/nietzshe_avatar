@@ -14,6 +14,10 @@ EndReason = Literal["complete", "visitor_left", "turn_limit", "token_limit", "ab
 Channel = Literal["text", "voice"]
 
 MAX_TURNS = 20
+# SPEC section 15: max 30 messages per conversation, counting both roles (greeting included).
+# The agent closes on the reply after which another exchange wouldn't fit (about 14 visitor
+# turns), so a conversation never goes past 30.
+MAX_MESSAGES = 30
 ABUSE_LIMIT = 3
 
 
@@ -36,6 +40,8 @@ class SavedState(BaseModel):
     summary_given: bool = False
     refused_email: bool = False
     asked_email_at_end: bool = False
+    cost_usd: float = 0.0  # estimated LLM cost of the live conversation so far
+    cost_known: bool = True
 
 
 class IntakeState(TypedDict):

@@ -8,16 +8,18 @@ import logging
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.agent import prompts
 from app.agent.graph import Emit, TurnContext, run_turn
+from app.agent.guardrails import sanitize_user_text
 from app.agent.state import EndReason, SavedState, initial_state, saved_state
 from app.db.models import Channel, Conversation, ConversationStatus, Message, MessageRole
 from app.llm.client import LLMClient, TokenBudget
+from app.logging_setup import conversation_context
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +30,14 @@ class ConversationNotFound(Exception):
 
 class ConversationClosed(Exception):
     """The conversation has already ended."""
+
+
+class EmptyMessage(Exception):
+    """Nothing left of the message after sanitising."""
+
+
+def _cost(value: float, known: bool) -> str:
+    return f"{value:.6f}" if known else f">={value:.6f} (some models unpriced)"
 
 
 @dataclass(frozen=True)
@@ -57,6 +67,21 @@ async def start_conversation(
         )
         await session.commit()
         return conversation.id
+
+
+async def count_recent_conversations(
+    sessions: async_sessionmaker[AsyncSession], ip_hash: str, window: timedelta
+) -> int:
+    async with sessions() as session:
+        count = await session.scalar(
+            select(func.count())
+            .select_from(Conversation)
+            .where(
+                Conversation.ip_hash == ip_hash,
+                Conversation.started_at > datetime.now(UTC) - window,
+            )
+        )
+    return count or 0
 
 
 async def get_status(
@@ -90,7 +115,25 @@ async def handle_message(
     emit: Emit,
     should_stop: Callable[[], bool] | None = None,
 ) -> TurnResult:
-    """Run one visitor turn. Streams reply sentences through `emit`; persists on success only."""
+    """Run one visitor turn. Streams reply sentences through `emit`; persists on success only.
+
+    `content` is sanitised here (HTML/markdown stripped) before it reaches the agent or the DB.
+    """
+    content = sanitize_user_text(content)
+    if not content:
+        raise EmptyMessage(str(conversation_id))
+    with conversation_context(conversation_id):
+        return await _handle_message(sessions, llm, conversation_id, content, emit, should_stop)
+
+
+async def _handle_message(
+    sessions: async_sessionmaker[AsyncSession],
+    llm: LLMClient,
+    conversation_id: uuid.UUID,
+    content: str,
+    emit: Emit,
+    should_stop: Callable[[], bool] | None,
+) -> TurnResult:
     async with sessions() as session, session.begin():
         conversation = await _locked(session, conversation_id)
         rows = await session.scalars(
@@ -100,11 +143,12 @@ async def handle_message(
         )
         history = [{"role": m.role.value, "content": m.content} for m in rows]
         user_at = datetime.now(UTC)
+        before = SavedState.model_validate(conversation.agent_state or {})
         state = initial_state(
             str(conversation_id),
             conversation.channel.value,
             [*history, {"role": "user", "content": content}],
-            SavedState.model_validate(conversation.agent_state or {}),
+            before,
         )
         budget = TokenBudget(limit=llm.max_tokens_per_conversation, used=conversation.tokens_used)
 
@@ -129,12 +173,29 @@ async def handle_message(
                 ),
             ]
         )
+        after = saved_state(result)
+        after.cost_usd = before.cost_usd + budget.cost_usd
+        after.cost_known = before.cost_known and budget.cost_known
         conversation.tokens_used = budget.used
-        conversation.agent_state = saved_state(result).model_dump()
+        conversation.agent_state = after.model_dump()
+        logger.info(
+            "turn %d tokens=%d total_tokens=%d turn_cost_usd=%.6f total_cost_usd=%s",
+            after.turn_count,
+            sum(u.total_tokens for u in budget.calls),
+            budget.used,
+            budget.cost_usd,
+            _cost(after.cost_usd, after.cost_known),
+        )
         if result["ended"]:
             conversation.status = ConversationStatus.ENDED
             conversation.ended_at = datetime.now(UTC)
-            logger.info("conversation %s ended: %s", conversation_id, result["end_reason"])
+            logger.info(
+                "conversation ended: reason=%s turns=%d total_tokens=%d total_cost_usd=%s",
+                result["end_reason"],
+                after.turn_count,
+                budget.used,
+                _cost(after.cost_usd, after.cost_known),
+            )
     return TurnResult(result["reply"], result["ended"], result["end_reason"])
 
 
