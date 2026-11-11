@@ -13,6 +13,7 @@ dependencies = [
     "uvicorn[standard]>=0.54.0",
     "openai>=3.37.0",
     "langgraph>=1.2.20",
+    "websockets>=17.3",
 ]
 
 [tool.uv]

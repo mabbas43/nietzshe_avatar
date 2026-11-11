@@ -6,6 +6,7 @@ sent at once for the same conversation are handled one after the other.
 
 import logging
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -87,6 +88,7 @@ async def handle_message(
     conversation_id: uuid.UUID,
     content: str,
     emit: Emit,
+    should_stop: Callable[[], bool] | None = None,
 ) -> TurnResult:
     """Run one visitor turn. Streams reply sentences through `emit`; persists on success only."""
     async with sessions() as session, session.begin():
@@ -106,7 +108,10 @@ async def handle_message(
         )
         budget = TokenBudget(limit=llm.max_tokens_per_conversation, used=conversation.tokens_used)
 
-        result = await run_turn(state, TurnContext(llm=llm, budget=budget, emit=emit))
+        ctx = TurnContext(llm=llm, budget=budget, emit=emit)
+        if should_stop is not None:
+            ctx.should_stop = should_stop
+        result = await run_turn(state, ctx)
 
         session.add_all(
             [
@@ -154,3 +159,29 @@ async def end_conversation(
         conversation.status = ConversationStatus.ENDED if said_anything else ConversationStatus.DONE
         conversation.ended_at = datetime.now(UTC)
         return conversation.status
+
+
+async def set_last_reply(
+    sessions: async_sessionmaker[AsyncSession], conversation_id: uuid.UUID, spoken: str
+) -> None:
+    """After a voice interruption, keep only what was actually spoken of the last reply.
+
+    Nothing spoken at all removes the reply, so the transcript shows the visitor cut in.
+    """
+    async with sessions() as session, session.begin():
+        message = await session.scalar(
+            select(Message)
+            .where(
+                Message.conversation_id == conversation_id,
+                Message.role == MessageRole.ASSISTANT,
+            )
+            .order_by(Message.created_at.desc(), Message.id.desc())
+            .limit(1)
+            .with_for_update()
+        )
+        if message is None:
+            return
+        if spoken.strip():
+            message.content = spoken.strip()
+        else:
+            await session.delete(message)

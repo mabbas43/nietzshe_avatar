@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { ChatView } from "./ChatView";
+import { ChatView, type TranscriptLine } from "./ChatView";
+import { VoiceView } from "./VoiceView";
 
 /** Dispatch this on `window` to open the widget from anywhere on the page. */
 export const OPEN_AGENT_EVENT = "open-agent";
@@ -13,6 +14,31 @@ export function AgentWidget() {
   const [started, setStarted] = useState(false);
   const [active, setActive] = useState(false);
   const [endSignal, setEndSignal] = useState(0);
+  const [mode, setMode] = useState<"text" | "voice">("text");
+  // Bumped to remount the active view with a fresh conversation.
+  const [viewKey, setViewKey] = useState(0);
+  const [visitorSpoke, setVisitorSpoke] = useState(false);
+  const [resume, setResume] = useState<
+    { conversationId: string; lines: TranscriptLine[] } | undefined
+  >(undefined);
+
+  const switchTo = useCallback((next: "text" | "voice") => {
+    setMode(next);
+    setResume(undefined);
+    setVisitorSpoke(false);
+    setActive(false);
+    setViewKey((k) => k + 1);
+  }, []);
+
+  const continueInText = useCallback(
+    (conversationId: string, lines: TranscriptLine[]) => {
+      setMode("text");
+      setResume({ conversationId, lines });
+      setVisitorSpoke(true);
+      setViewKey((k) => k + 1);
+    },
+    [],
+  );
   const launcher = useRef<HTMLButtonElement>(null);
 
   const show = useCallback(() => {
@@ -80,7 +106,25 @@ export function AgentWidget() {
                 Tell it about your project. Muhammad follows up by email.
               </p>
             </div>
-            {active && (
+            {mode === "text" && !visitorSpoke && !resume && (
+              <button
+                type="button"
+                onClick={() => switchTo("voice")}
+                className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800"
+              >
+                <svg
+                  viewBox="0 0 20 20"
+                  fill="currentColor"
+                  className="size-4"
+                  aria-hidden="true"
+                >
+                  <path d="M7 4a3 3 0 0 1 6 0v6a3 3 0 1 1-6 0V4Z" />
+                  <path d="M5.5 9.6a.75.75 0 0 0-1.5 0 6 6 0 0 0 5.25 5.95v1.7h-2a.75.75 0 0 0 0 1.5h5.5a.75.75 0 0 0 0-1.5h-2v-1.7A6 6 0 0 0 16 9.6a.75.75 0 0 0-1.5 0 4.5 4.5 0 0 1-9 0Z" />
+                </svg>
+                Talk instead
+              </button>
+            )}
+            {active && (mode === "text" ? visitorSpoke : true) && (
               <button
                 type="button"
                 onClick={() => setEndSignal((n) => n + 1)}
@@ -105,11 +149,24 @@ export function AgentWidget() {
               </svg>
             </button>
           </header>
-          <ChatView
-            endSignal={endSignal}
-            onActiveChange={setActive}
-            onEnded={() => setActive(false)}
-          />
+          {mode === "text" ? (
+            <ChatView
+              key={viewKey}
+              endSignal={endSignal}
+              onActiveChange={setActive}
+              onEnded={() => setActive(false)}
+              onVisitorSpoke={() => setVisitorSpoke(true)}
+              resume={resume}
+            />
+          ) : (
+            <VoiceView
+              key={viewKey}
+              endSignal={endSignal}
+              onActiveChange={setActive}
+              onContinueInText={continueInText}
+              onUseText={() => switchTo("text")}
+            />
+          )}
         </section>
       )}
 

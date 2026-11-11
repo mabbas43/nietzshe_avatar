@@ -94,3 +94,8 @@ export function endConversation(conversationId: string): void {
     keepalive: true,
   }).catch(() => undefined);
 }
+
+/** WebSocket URL for a voice call (SPEC section 11). */
+export function voiceSocketUrl(conversationId: string): string {
+  return `${API_URL.replace(/^http/, "ws")}/ws/voice/${conversationId}`;
+}

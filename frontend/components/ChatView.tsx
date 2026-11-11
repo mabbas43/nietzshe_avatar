@@ -13,7 +13,12 @@ import { createConversation, endConversation, sendMessage } from "@/lib/api";
 
 const MAX_CHARS = 2000;
 
-type Role = "user" | "assistant";
+export type Role = "user" | "assistant";
+
+export interface TranscriptLine {
+  role: Role;
+  content: string;
+}
 
 interface ChatMessage {
   id: number;
@@ -29,12 +34,18 @@ export interface ChatViewProps {
   /** Increment to end the current conversation (e.g. the header's "End chat" button). */
   endSignal: number;
   onActiveChange?: (active: boolean) => void;
+  /** Called once the visitor sends their first message. */
+  onVisitorSpoke?: () => void;
+  /** Continue an existing conversation (e.g. a dropped voice call) instead of starting one. */
+  resume?: { conversationId: string; lines: TranscriptLine[] };
 }
 
 export function ChatView({
   onEnded,
   endSignal,
   onActiveChange,
+  onVisitorSpoke,
+  resume,
 }: ChatViewProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [phase, setPhase] = useState<Phase>("connecting");
@@ -79,15 +90,37 @@ export function ChatView({
     }
   }, [add]);
 
-  // Start once on mount. The ref stops React's dev-mode double effect from creating two
-  // conversations. Later restarts come from the "Start a new conversation" button.
+  // Start (or resume) once on mount. The ref stops React's dev-mode double effect from
+  // creating two conversations. Later restarts come from the "Start a new conversation" button.
   const started = useRef(false);
   useEffect(() => {
-    if (!started.current) {
-      started.current = true;
+    if (started.current) {
+      return;
+    }
+    started.current = true;
+    if (resume) {
+      conversationId.current = resume.conversationId;
+      visitorSpoke.current = resume.lines.some((line) => line.role === "user");
+      resume.lines.forEach((line) => add(line.role, line.content));
+      setPhase("ready");
+    } else {
       void start();
     }
-  }, [start]);
+  }, [add, resume, start]);
+
+  // Unmounting before the visitor said anything (e.g. switching to voice) closes the empty
+  // conversation; the backend marks it done without running the pipeline.
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+  useEffect(
+    () => () => {
+      const id = conversationId.current;
+      if (id && !visitorSpoke.current && phaseRef.current !== "ended") {
+        endConversation(id);
+      }
+    },
+    [],
+  );
 
   const finish = useCallback(
     (byVisitor: boolean) => {
@@ -146,7 +179,10 @@ export function ChatView({
     setDraft("");
     setNotice(null);
     add("user", content);
-    visitorSpoke.current = true;
+    if (!visitorSpoke.current) {
+      visitorSpoke.current = true;
+      onVisitorSpoke?.();
+    }
     setPhase("replying");
     const replyId = add("assistant", "");
     let ended = false;
@@ -172,7 +208,7 @@ export function ChatView({
     } else {
       setPhase("ready");
     }
-  }, [add, appendTo, draft, finish, phase]);
+  }, [add, appendTo, draft, finish, onVisitorSpoke, phase]);
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();

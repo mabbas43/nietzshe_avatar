@@ -343,6 +343,9 @@ Server → client:
 - `{"type":"transcript","role":"user"|"assistant","text":"...","final":bool}`
 - `{"type":"interrupt"}` — client must immediately stop playback and clear its queue
 - `{"type":"ended"}`
+- `{"type":"error","message":"..."}` — e.g. voice not configured, or STT unavailable. Sent before closing.
+
+Audio both ways is raw PCM16 mono 16 kHz. A drop leaves the conversation `active` so the client can offer "continue in text" on the same conversation.
 
 ---
 

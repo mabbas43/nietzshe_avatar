@@ -12,7 +12,7 @@ caller's job (see `app.agent.service`); this graph never writes the PRD.
 import json
 import logging
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, cast
 
 from langchain_core.runnables import RunnableConfig
@@ -56,6 +56,9 @@ class TurnContext:
     llm: LLMClient
     budget: TokenBudget
     emit: Emit
+    # Voice barge-in: once this returns True the reply stops after the current sentence and
+    # the LLM stream is closed.
+    should_stop: Callable[[], bool] = field(default=lambda: False)
 
 
 def _ctx(config: RunnableConfig) -> TurnContext:
@@ -230,6 +233,9 @@ async def _stream_reply(state: IntakeState, ctx: TurnContext, instruction: str) 
     async for delta in ctx.llm.stream(ModelRole.CHAT, prompt, budget=ctx.budget, temperature=0.4):
         for sentence in splitter.feed(delta):
             await say(sentence)
+        if ctx.should_stop():
+            # Leaving the loop closes the stream, which cancels the LLM request.
+            return " ".join(spoken)
     for sentence in splitter.flush():
         await say(sentence)
     return " ".join(spoken)
