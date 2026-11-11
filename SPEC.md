@@ -153,6 +153,7 @@ intake-agent/
 | started_at / ended_at | timestamptz | |
 | tokens_used | int | for cost cap |
 | ip_hash | text | sha256 of IP, for rate limiting; never store raw IP |
+| agent_state | jsonb nullable | live agent bookkeeping between turns (`collected`, `missing`, `turn_count`, …) |
 
 **messages**
 | column | type | notes |
@@ -326,8 +327,8 @@ Be concrete. No filler. Where the requirements are thin, say so in Risks & assum
 ### REST (text channel)
 | Method | Path | Body / Response |
 |---|---|---|
-| POST | `/api/conversations` | `{channel: "text"|"voice"}` → `{conversation_id}` |
-| POST | `/api/conversations/{id}/messages` | `{content}` → SSE stream of assistant tokens, final event `{type:"done", ended: bool}` |
+| POST | `/api/conversations` | `{channel: "text"|"voice"}` → `{conversation_id, greeting}` (greeting is stored as the first assistant message) |
+| POST | `/api/conversations/{id}/messages` | `{content}` → SSE stream of `{type:"token", text}` events (one per guardrail-checked sentence), optional `{type:"error", message}`, final event `{type:"done", ended: bool}`. 404 unknown id, 409 ended |
 | POST | `/api/conversations/{id}/end` | → `{status}` (visitor closed widget) |
 | GET | `/api/health` | `{ok: true}` |
 

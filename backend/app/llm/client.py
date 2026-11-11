@@ -7,6 +7,7 @@ covers both; only the base URL, key and structured-output support differ.
 
 import json
 import logging
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Protocol
@@ -86,6 +87,17 @@ class LLMProvider(Protocol):
         temperature: float | None = None,
     ) -> ProviderResponse: ...
 
+    def stream(
+        self,
+        *,
+        model: str,
+        messages: list[ChatMessage],
+        temperature: float | None = None,
+        usage_out: list[Usage],
+    ) -> AsyncIterator[str]:
+        """Yield text deltas; append the call's Usage to `usage_out` once it's known."""
+        ...
+
 
 class OpenAICompatibleProvider:
     def __init__(self, *, api_key: str, base_url: str | None, supports_json_schema: bool) -> None:
@@ -133,6 +145,39 @@ class OpenAICompatibleProvider:
             ),
         )
 
+    async def stream(
+        self,
+        *,
+        model: str,
+        messages: list[ChatMessage],
+        temperature: float | None = None,
+        usage_out: list[Usage],
+    ) -> AsyncIterator[str]:
+        kwargs: dict[str, Any] = {}
+        if temperature is not None:
+            kwargs["temperature"] = temperature
+        usage = Usage()
+        try:
+            chunks = await self._client.chat.completions.create(  # type: ignore[call-overload]
+                model=model,
+                messages=messages,
+                stream=True,
+                stream_options={"include_usage": True},
+                **kwargs,
+            )
+            async for chunk in chunks:
+                if chunk.usage is not None:
+                    usage = Usage(
+                        prompt_tokens=chunk.usage.prompt_tokens,
+                        completion_tokens=chunk.usage.completion_tokens,
+                    )
+                if chunk.choices and chunk.choices[0].delta.content:
+                    yield chunk.choices[0].delta.content
+        except openai.OpenAIError as exc:
+            raise LLMError(f"{model}: {exc}") from exc
+        finally:
+            usage_out.append(usage)
+
 
 def _build_provider(name: str, settings: Settings) -> LLMProvider:
     if name == "openai":
@@ -164,8 +209,12 @@ class LLMClient:
         self._settings = settings or get_settings()
         self._providers: dict[str, LLMProvider] = dict(providers or {})
 
+    @property
+    def max_tokens_per_conversation(self) -> int:
+        return self._settings.max_tokens_per_conversation
+
     def new_budget(self) -> TokenBudget:
-        return TokenBudget(limit=self._settings.max_tokens_per_conversation)
+        return TokenBudget(limit=self.max_tokens_per_conversation)
 
     def _resolve(self, role: ModelRole) -> tuple[LLMProvider, str]:
         spec = (
@@ -203,6 +252,36 @@ class LLMClient:
             response.usage.completion_tokens,
         )
         return response.text
+
+    async def stream(
+        self,
+        role: ModelRole,
+        messages: list[ChatMessage],
+        *,
+        budget: TokenBudget | None = None,
+        temperature: float | None = None,
+    ) -> AsyncIterator[str]:
+        """Stream text deltas. Usage is added to `budget` when the stream ends or is closed."""
+        if budget is not None:
+            budget.check()
+        provider, model = self._resolve(role)
+        usage_out: list[Usage] = []
+        try:
+            async for delta in provider.stream(
+                model=model, messages=messages, temperature=temperature, usage_out=usage_out
+            ):
+                yield delta
+        finally:
+            usage = usage_out[0] if usage_out else Usage()
+            if budget is not None:
+                budget.add(usage)
+            logger.info(
+                "llm stream role=%s model=%s prompt_tokens=%d completion_tokens=%d",
+                role.value,
+                model,
+                usage.prompt_tokens,
+                usage.completion_tokens,
+            )
 
     async def structured[T: BaseModel](
         self,

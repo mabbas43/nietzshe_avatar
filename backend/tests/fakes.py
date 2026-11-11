@@ -1,3 +1,4 @@
+from collections.abc import AsyncIterator
 from typing import Any
 
 from app.llm.client import ChatMessage, ProviderResponse, Usage
@@ -30,6 +31,25 @@ class FakeProvider:
             }
         )
         return ProviderResponse(text=self._responses.pop(0), usage=self._usage)
+
+    async def stream(
+        self,
+        *,
+        model: str,
+        messages: list[ChatMessage],
+        temperature: float | None = None,
+        usage_out: list[Usage],
+    ) -> AsyncIterator[str]:
+        self.calls.append(
+            {"model": model, "messages": messages, "json_schema": None, "temperature": temperature}
+        )
+        text = self._responses.pop(0)
+        try:
+            # Word-sized deltas, like a real stream.
+            for i, word in enumerate(text.split(" ")):
+                yield word if i == 0 else " " + word
+        finally:
+            usage_out.append(self._usage)
 
 
 class FakeSender:

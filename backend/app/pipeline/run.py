@@ -152,6 +152,25 @@ async def run_pipeline(
     return PipelineResult(ConversationStatus.DONE, ran=True, seconds=seconds)
 
 
+async def run_pipeline_if_ended(
+    conversation_id: uuid.UUID,
+    *,
+    sessions: async_sessionmaker[AsyncSession],
+    llm: LLMClient,
+    sender: EmailSender,
+) -> None:
+    """Background-task entry point: run the pipeline only if the conversation just ended."""
+    try:
+        async with sessions() as session:
+            status = await session.scalar(
+                select(Conversation.status).where(Conversation.id == conversation_id)
+            )
+        if status is ConversationStatus.ENDED:
+            await run_pipeline(conversation_id, sessions=sessions, llm=llm, sender=sender)
+    except Exception:  # a background task has nobody to raise to
+        logger.exception("background pipeline crashed for %s", conversation_id)
+
+
 # --- CLI ----------------------------------------------------------------------------
 
 

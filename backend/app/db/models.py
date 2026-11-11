@@ -59,6 +59,8 @@ class Conversation(Base):
     tokens_used: Mapped[int] = mapped_column(default=0, server_default="0")
     # sha256 of the client IP, for rate limiting. Never store the raw IP.
     ip_hash: Mapped[str | None] = mapped_column(Text)
+    # Live agent bookkeeping between turns (app.agent.state.SavedState).
+    agent_state: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
 
     messages: Mapped[list["Message"]] = relationship(
         back_populates="conversation", order_by="Message.created_at"

@@ -81,3 +81,22 @@ async def test_structured_raises_with_raw_output_on_invalid_json() -> None:
     with pytest.raises(StructuredOutputError) as exc_info:
         await client.structured(ModelRole.DOC, [], Answer)
     assert exc_info.value.raw == '{"value": "x"}'
+
+
+async def test_stream_yields_text_and_counts_usage() -> None:
+    provider = FakeProvider(
+        "Hello there friend.", usage=Usage(prompt_tokens=7, completion_tokens=3)
+    )
+    client = LLMClient(_settings(), providers={"deepseek": provider})
+    budget = TokenBudget(limit=100)
+    chunks = [c async for c in client.stream(ModelRole.CHAT, [], budget=budget)]
+    assert "".join(chunks) == "Hello there friend."
+    assert len(chunks) > 1
+    assert budget.used == 10
+
+
+async def test_stream_refuses_once_the_budget_is_spent() -> None:
+    client = LLMClient(_settings(), providers={"deepseek": FakeProvider("x")})
+    with pytest.raises(TokenLimitExceeded):
+        async for _ in client.stream(ModelRole.CHAT, [], budget=TokenBudget(limit=5, used=5)):
+            pass
