@@ -1,9 +1,24 @@
 /** Typed client for the intake agent API (SPEC section 11). */
 import { type AgentEvent, SSEParser } from "./sse";
+import { createWaker } from "./wake";
 
 export const API_URL = (
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
 ).replace(/\/$/, "");
+
+/** Voice needs STT/TTS keys and an always-on API, so it is off unless enabled at build time. */
+export const VOICE_ENABLED = process.env.NEXT_PUBLIC_VOICE_ENABLED === "true";
+
+/** Wakes the API if its host put it to sleep; resolves to whether it is up. */
+export const wakeApi = createWaker({
+  check: async () => {
+    const response = await fetch(`${API_URL}/api/health`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(90_000),
+    });
+    return response.ok;
+  },
+});
 
 export type Channel = "text" | "voice";
 
@@ -46,6 +61,9 @@ export function describeStartError(error: unknown): string {
 export async function createConversation(
   channel: Channel = "text",
 ): Promise<Conversation> {
+  if (!(await wakeApi())) {
+    throw new Error("API did not wake up");
+  }
   const response = await fetch(`${API_URL}/api/conversations`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

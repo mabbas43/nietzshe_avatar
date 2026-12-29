@@ -1,51 +1,36 @@
-# Render Blueprint (SPEC section 17). In Render: New -> Blueprint -> pick this repo.
-# Secrets are `sync: false`: Render asks for their values when the Blueprint is created and
-# they are never committed.
-
-envVarGroups:
-  - name: intake-secrets
-    envVars:
-      - key: GROQ_API_KEY
-        sync: false
-      - key: GEMINI_API_KEY
-        sync: false
-      - key: OPENAI_API_KEY
-        sync: false
-      - key: STT_API_KEY
-        sync: false
-      - key: TTS_API_KEY
-        sync: false
-      - key: TTS_VOICE_ID
-        sync: false
-      - key: RESEND_API_KEY
-        sync: false
-      - key: NOTIFY_EMAIL
-        sync: false
-      - key: FROM_EMAIL
-        sync: false
-      - key: IP_HASH_SALT
-        generateValue: true
+# Render Blueprint, free setup (SPEC section 17). In Render: New -> Blueprint -> pick this repo.
+# Render asks for the `sync: false` values when the Blueprint is created; they are never
+# committed. (`sync: false` isn't allowed in environment groups, so they live on the service.)
 
 services:
   - type: web
-    name: intake-api
+    name: abbas-intake-api
     runtime: docker
-    # Paid instance: free ones sleep when idle, which kills voice latency and drops WebSockets.
-    plan: starter
+    # Free: sleeps after 15 idle minutes and takes about a minute to wake. Change to `starter`
+    # for an always-on API (needed for voice).
+    plan: free
     region: frankfurt
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
     healthCheckPath: /api/health
-    # Migrations run before each deploy goes live (paid instances only).
-    preDeployCommand: alembic upgrade head
-    numInstances: 1
     autoDeployTrigger: checksPass # deploy main only after GitHub CI passes
     envVars:
-      - fromGroup: intake-secrets
-      - key: DATABASE_URL # postgres:// is converted to postgresql+asyncpg:// in config.py
-        fromDatabase:
-          name: intake-db
-          property: connectionString
+      # Neon connection string (free Render Postgres is deleted after 30 days). Paste it as is:
+      # config.py adapts it for asyncpg.
+      - key: DATABASE_URL
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      # Without a verified domain, Resend only delivers to your own Resend account's address.
+      - key: NOTIFY_EMAIL
+        sync: false
+      # Resend's shared test sender. Change it once your own domain is verified.
+      - key: FROM_EMAIL
+        value: onboarding@resend.dev
+      - key: IP_HASH_SALT
+        generateValue: true
       - key: ENV
         value: prod
       - key: LLM_CHAT_MODEL
@@ -54,38 +39,26 @@ services:
         value: groq:qwen/qwen3.8-27b,groq:openai/gpt-oss-120b,gemini:gemini-helium
       - key: MAX_TOKENS_PER_CONVERSATION
         value: "60000"
-      - key: STT_PROVIDER
-        value: deepgram
-      - key: TTS_PROVIDER
-        value: cartesia
       - key: MAX_CONVERSATIONS_PER_IP_PER_HOUR
         value: "3"
-      # The frontend's public URL(s), comma-separated. Add the custom domain once it's live.
+      # The site's public URL(s), comma-separated. Add the custom domain once it's live.
       - key: ALLOWED_ORIGINS
-        sync: false
+        value: https://abbas-ai-engineer.onrender.com
+      # Optional, add in the dashboard: GEMINI_API_KEY (backup model), and for voice
+      # STT_API_KEY, TTS_API_KEY, TTS_VOICE_ID.
 
   - type: web
-    name: intake-web
-    runtime: node
-    plan: starter
-    region: frankfurt
+    name: abbas-ai-engineer
+    runtime: static
     rootDir: frontend
     buildCommand: npm ci && npm run build
-    startCommand: npm run start
+    staticPublishPath: ./out
     autoDeployTrigger: checksPass
     envVars:
-      # The API's public URL, e.g. https://intake-api.onrender.com (or the custom API domain).
-      # NEXT_PUBLIC_ vars are baked in at build time: redeploy the web service after changing it.
+      # Baked in at build time: redeploy the site after changing either.
       - key: NEXT_PUBLIC_API_URL
-        sync: false
+        value: https://abbas-intake-api.onrender.com
+      - key: NEXT_PUBLIC_VOICE_ENABLED
+        value: "false"
       - key: NODE_VERSION
         value: "22"
-
-databases:
-  - name: intake-db
-    # Paid plan: free Render Postgres expires after a limited period.
-    plan: basic-256mb
-    region: frankfurt
-    databaseName: intake
-    postgresMajorVersion: "16"
-    ipAllowList: [] # only reachable from Render services

@@ -44,7 +44,7 @@ Do not build these. If a task seems to need one, stop and flag it.
 | Database | Postgres 16, SQLAlchemy 2 (async) + Alembic |
 | Email | Resend |
 | Local dev | Docker Compose (backend + Postgres) |
-| Deploy | Render — backend as a Docker web service, frontend as a Node web service, Render Postgres. All defined in a `render.yaml` Blueprint |
+| Deploy | Free setup: Render — backend as a Docker web service, frontend as a static site, both defined in a `render.yaml` Blueprint — plus Neon Postgres |
 | Testing | pytest (+ pytest-asyncio), Vitest for frontend utils |
 | Lint/format | ruff, mypy (backend); eslint, prettier (frontend) |
 
@@ -407,7 +407,7 @@ Eval pass bar for v1: field_recall ≥ 0.85 average, hallucination = 0, schema_v
 - `MAX_TOKENS_PER_CONVERSATION` (default 60,000) — enforced in `llm/client.py`, ends conversation gracefully when hit.
 - Voice hard cap: 10 minutes.
 - CORS: only the site's domain.
-- All secrets from env (Render environment group in production). Never commit `.env`.
+- All secrets from env (Render dashboard in production). Never commit `.env`.
 - Strip HTML/markdown from user input before storing; escape when emailing.
 - Log token usage and cost per conversation.
 
@@ -455,24 +455,26 @@ MAX_CONVERSATIONS_PER_IP_PER_HOUR=3
 ## 17. Deployment (Render)
 
 - **Local:** `docker compose up` runs backend + Postgres. Frontend runs with `npm run dev`.
-- **Everything in production is defined in `render.yaml`** (Render Blueprint) at the repo root. Connect the GitHub repo in Render → "New Blueprint" → it creates all services.
+- **Both production services are defined in `render.yaml`** (Render Blueprint) at the repo root. Connect the GitHub repo in Render → "New Blueprint" → it creates both services. The database is created separately in Neon.
 
-### Services in `render.yaml`
+### Services in `render.yaml` (free setup)
 | Name | Type | Details |
 |---|---|---|
-| `intake-api` | Web service, `runtime: docker` | `dockerfilePath: ./backend/Dockerfile`, `dockerContext: ./backend`, health check `/api/health`. Paid instance (not free) — free instances sleep after inactivity, which kills voice latency and drops WebSockets. Start with 1 instance. |
-| `intake-web` | Web service, `runtime: node` | `rootDir: frontend`, build `npm ci && npm run build`, start `npm run start`. `NEXT_PUBLIC_API_URL` = API's public URL. |
-| `intake-db` | Render Postgres | Paid plan (free Render Postgres expires after a limited period). `DATABASE_URL` injected into `intake-api` via `fromDatabase`. |
+| `abbas-intake-api` | Web service, `runtime: docker`, free | `dockerfilePath: ./backend/Dockerfile`, `dockerContext: ./backend`, health check `/api/health`. Sleeps after 15 idle minutes and takes about a minute to wake; the site calls `/api/health` on page load to start waking it. Voice needs a paid, always-on instance. |
+| `abbas-ai-engineer` | Static site, free | `rootDir: frontend`, Next.js static export (`output: "export"`), published from `frontend/out`. `NEXT_PUBLIC_API_URL` = API's public URL. Never sleeps. |
+| Database | Neon Postgres, free plan (created by hand, outside the Blueprint) | Used because free Render Postgres expires after 30 days. `DATABASE_URL` = Neon's connection string. |
 
 ### Env vars & secrets
-- Put all secret keys (LLM, STT, TTS, Resend) in a Render **environment group** (`intake-secrets`), marked `sync: false` in `render.yaml` so values are set in the dashboard, never committed.
-- `DATABASE_URL` from Render starts with `postgres://`. `config.py` must convert it to `postgresql+asyncpg://` for SQLAlchemy async.
+- Secret values are marked `sync: false` on the API service in `render.yaml`, so they are set in the dashboard and never committed. (Render doesn't allow `sync: false` inside environment groups.)
+- `config.py` converts `DATABASE_URL` for SQLAlchemy async: `postgres://` → `postgresql+asyncpg://`, `sslmode` → `ssl`, and Neon's pooled host → the direct one.
 - `ALLOWED_ORIGINS` = the frontend's Render URL (and custom domain once added).
+- `FROM_EMAIL` = `onboarding@resend.dev` until a domain is verified in Resend; it can only deliver to the Resend account's own address.
+- `NEXT_PUBLIC_VOICE_ENABLED` (frontend, build time) shows the voice option. Off in the free setup.
 
 ### Backend Dockerfile requirements
 - Python 3.12 slim, install with `uv`, run as non-root.
-- Listen on `0.0.0.0:$PORT` (Render sets `PORT`): `uvicorn app.main:app --host 0.0.0.0 --port $PORT`.
-- Run migrations before start: set Render `preDeployCommand: uv run alembic upgrade head` on `intake-api` (paid instances only).
+- Listen on `0.0.0.0:$PORT` (Render sets `PORT`).
+- Run `alembic upgrade head` before uvicorn in the container's `CMD` (`preDeployCommand` is paid only).
 
 ### WebSockets
 - Render web services support WebSockets natively on the same URL — use `wss://<api-domain>/ws/voice/{id}`.
@@ -481,6 +483,7 @@ MAX_CONVERSATIONS_PER_IP_PER_HOUR=3
 
 ### Background pipeline caveat
 - The post-call pipeline runs as a FastAPI background task inside `intake-api`. If the instance restarts mid-pipeline, the job is lost. Mitigation for v1: on startup, re-run the pipeline for any conversation stuck in `ended` or `processing` for > 5 minutes (it's idempotent).
+- A sleeping free instance runs nothing: abandoned conversations (closed after 30 idle minutes) and lost pipelines are picked up when the next visitor wakes it, so those emails can arrive late.
 
 ### CI/CD
 - **GitHub Actions (`ci.yml`)** on every push/PR: ruff, mypy, pytest, frontend lint + build.
@@ -530,8 +533,8 @@ Work one milestone at a time. A milestone is done only when every "Done when" ch
 - **Done when:** tests cover each limit; hitting each limit ends the conversation gracefully.
 
 ### M8 — Deploy to Render (days 18–20)
-- Backend Dockerfile, `render.yaml` Blueprint (API, web, Postgres, env group), `DATABASE_URL` conversion, stuck-pipeline recovery on startup, GitHub Actions CI, custom domain, provider spend limits.
-- **Done when:** both services live on Muhammad's domain over HTTPS; migrations run automatically on deploy; voice works over `wss://`; a real conversation from a phone produces an email; killing the API mid-pipeline and restarting still sends the email.
+- Backend Dockerfile, `render.yaml` Blueprint (API, static site), Neon Postgres, `DATABASE_URL` conversion, stuck-pipeline recovery on startup, GitHub Actions CI, custom domain, provider spend limits.
+- **Done when:** both services live over HTTPS (on `onrender.com` until a domain is bought); migrations run automatically on deploy; a real conversation from a phone produces an email; killing the API mid-pipeline and restarting still sends the email.
 
 ---
 
@@ -543,5 +546,5 @@ Work one milestone at a time. A milestone is done only when every "Done when" ch
 | TTS provider | Cartesia | voice quality feedback |
 | Background jobs | FastAPI BackgroundTasks | > 50 conversations/day or need retries → move to a queue |
 | PRD format | Markdown attachment | clients start receiving it directly → add PDF |
-| Hosting | Render (API + web + Postgres) | need multiple regions or heavy scale |
+| Hosting | Render free (API + static site) + Neon free Postgres | leads arrive late, cold starts cost visitors, or voice is wanted → paid API instance |
 | API instances | 1 | voice calls overlap a lot → scale to 2+ (WebSockets are sticky per connection, so no extra work) |

@@ -1,6 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic import EmailStr, Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -60,11 +61,25 @@ class Settings(BaseSettings):
     @field_validator("database_url")
     @classmethod
     def _async_driver(cls, value: str) -> str:
-        """Render (and most hosts) hand out postgres:// URLs; SQLAlchemy async needs asyncpg."""
+        """Hosts hand out libpq-style postgres:// URLs; make them work with asyncpg.
+
+        asyncpg takes `ssl` rather than `sslmode` and has no `channel_binding`. Neon shows its
+        pooled (PgBouncer) host by default; one instance with its own pool wants the direct one,
+        because transaction pooling breaks migrations and prepared statements.
+        """
         for prefix in ("postgres://", "postgresql://"):
             if value.startswith(prefix):
-                return "postgresql+asyncpg://" + value[len(prefix) :]
-        return value
+                value = "postgresql+asyncpg://" + value[len(prefix) :]
+        parts = urlsplit(value)
+        query = {
+            ("ssl" if k == "sslmode" else k): v
+            for k, v in parse_qsl(parts.query)
+            if k != "channel_binding"
+        }
+        netloc = parts.netloc
+        if (parts.hostname or "").endswith(".neon.tech"):
+            netloc = netloc.replace("-pooler.", ".", 1)
+        return urlunsplit(parts._replace(netloc=netloc, query=urlencode(query)))
 
     def llm_api_key(self, provider: str) -> str:
         return {

@@ -25,4 +25,6 @@ ENV PORT=8000
 EXPOSE 8000
 # --proxy-headers: behind Render's proxy, take the client IP from X-Forwarded-For so the
 # per-IP rate limit sees visitors, not the proxy. Render terminates TLS, including wss://.
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --proxy-headers --forwarded-allow-ips='*'"]
+# Migrations run here because Render's preDeployCommand is paid only; with one instance there is
+# no race. exec makes uvicorn PID 1's process, so it gets SIGTERM and shuts down cleanly.
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --proxy-headers --forwarded-allow-ips='*'"]

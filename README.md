@@ -20,7 +20,7 @@ Visitor ── text (REST + SSE) ──┐
 | `backend/app/maintenance.py` | recovers lost pipeline runs, closes abandoned conversations |
 | `backend/evals/` | extraction/PRD evals and the simulated-visitor eval |
 | `frontend/` | Next.js landing page + chat/voice widget |
-| `render.yaml` | Render Blueprint: API, web, Postgres, secrets group |
+| `render.yaml` | Render Blueprint: API and static site |
 
 ## Run it locally
 
@@ -49,7 +49,8 @@ and emails, so leave that key empty if that's not acceptable.
 
 Without Resend configured, dev writes each email (with its PRD and transcript attachments) to
 `backend/outbox/` instead of sending it. Voice is switched off until `STT_API_KEY`,
-`TTS_API_KEY` and `TTS_VOICE_ID` are set; the widget then says so.
+`TTS_API_KEY` and `TTS_VOICE_ID` are set, and the widget hides it unless
+`NEXT_PUBLIC_VOICE_ENABLED=true` in `frontend/.env.local`.
 
 ### Checks
 
@@ -67,27 +68,32 @@ npm run lint && npx tsc --noEmit && npm test && npm run build
 
 Re-run both evals after any change to `backend/app/agent/prompts.py`.
 
-## Deploy (Render)
+## Deploy (free: Render + Neon)
 
-`render.yaml` defines everything; CI is in `.github/workflows/ci.yml`. Steps that need your
-accounts:
+`render.yaml` defines the API and the static site; CI is in `.github/workflows/ci.yml`.
 
-1. **Render**: New → Blueprint → this repo. Fill in the `intake-secrets` group (LLM, Deepgram,
-   Cartesia, Resend keys, `NOTIFY_EMAIL`, `FROM_EMAIL`; `IP_HASH_SALT` is generated), and set
-   `ALLOWED_ORIGINS` (API) and `NEXT_PUBLIC_API_URL` (web) to each other's public URLs.
-   The API refuses to start in prod while any required setting is missing, and lists them.
-2. **Resend**: verify the sending domain used in `FROM_EMAIL`.
-3. **GitHub**: push to `main`; Render deploys only after CI passes (`autoDeployTrigger:
-   checksPass`).
-4. **Custom domain**: add it to both services in Render, update `ALLOWED_ORIGINS` and
-   `NEXT_PUBLIC_API_URL`, then redeploy the web service (that variable is baked in at build).
-5. **Spend limits**: set them on the LLM, Deepgram and Cartesia accounts before going live.
+1. **Neon** (https://neon.com): create a project in Frankfurt and copy its connection string.
+2. **Groq** (https://console.groq.com/keys) and **Resend** (https://resend.com/api-keys): create
+   an API key on each.
+3. **Render**: New → Blueprint → this repo, `main` branch. Fill in `DATABASE_URL` (the Neon
+   string, as is), `GROQ_API_KEY`, `RESEND_API_KEY` and `NOTIFY_EMAIL` (the address of your Resend
+   account). The API refuses to start in prod while a required setting is missing, and lists them
+   in its log. Migrations run each time it starts.
+4. Check the URLs Render assigned. If a name was taken and Render added a suffix, update
+   `ALLOWED_ORIGINS` and `NEXT_PUBLIC_API_URL` in `render.yaml` to match.
 
-Region is `frankfurt` in the Blueprint; change it to the one closest to your visitors (voice
-latency) before the first deploy.
+After that, every push to `main` deploys once CI passes.
 
-### After deploying
+What free costs you: the API sleeps after 15 idle minutes and takes about a minute to wake (the
+site starts waking it on page load), and leads from abandoned chats are emailed only when the next
+visitor wakes it. Don't keep it awake with a pinger: the API checks the database every 5 minutes,
+which would use up Neon's free compute hours.
 
-- Have a real voice conversation from a phone over `wss://` and confirm the email arrives.
-- Search the API logs for `voice call ... latency p50=` (target p50 < 1.5s, p95 < 2.5s).
-- Interrupt the assistant mid-sentence; audio should stop within ~300ms.
+### Later
+
+- **Custom domain**: add it to the site in Render, add its URL to `ALLOWED_ORIGINS`, and verify it
+  in Resend so `FROM_EMAIL` can use it.
+- **Voice**: set the API's plan to `starter`, add `STT_API_KEY`, `TTS_API_KEY` and `TTS_VOICE_ID`,
+  and set `NEXT_PUBLIC_VOICE_ENABLED` to `"true"`. Search the API logs for
+  `voice call ... latency p50=` (target p50 < 1.5s, p95 < 2.5s), and set spend limits on the
+  Deepgram and Cartesia accounts.

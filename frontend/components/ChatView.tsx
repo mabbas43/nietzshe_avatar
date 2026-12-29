@@ -17,6 +17,8 @@ import {
 } from "@/lib/api";
 
 const MAX_CHARS = 2000;
+/** Connecting for longer than this means the API is waking up: tell the visitor. */
+const SLOW_START_MS = 4000;
 
 export type Role = "user" | "assistant";
 
@@ -56,6 +58,7 @@ export function ChatView({
   const [phase, setPhase] = useState<Phase>("connecting");
   const [notice, setNotice] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [slowStart, setSlowStart] = useState(false);
   const conversationId = useRef<string | null>(null);
   const visitorSpoke = useRef(false);
   const nextId = useRef(0);
@@ -157,6 +160,17 @@ export function ChatView({
   }, [phase]);
 
   useEffect(() => {
+    if (phase !== "connecting") {
+      return;
+    }
+    const timer = setTimeout(() => setSlowStart(true), SLOW_START_MS);
+    return () => {
+      clearTimeout(timer);
+      setSlowStart(false);
+    };
+  }, [phase]);
+
+  useEffect(() => {
     onActiveChange?.(phase === "ready" || phase === "replying");
   }, [phase, onActiveChange]);
 
@@ -250,6 +264,11 @@ export function ChatView({
         aria-label="Conversation"
       >
         {phase === "connecting" && <TypingDots label="Connecting" />}
+        {phase === "connecting" && slowStart && (
+          <p className="text-sm text-neutral-500 dark:text-neutral-400">
+            Waking the assistant up. This can take up to a minute.
+          </p>
+        )}
         {messages.map((m) =>
           m.role === "assistant" && m.content === "" ? (
             <TypingDots key={m.id} label="Assistant is typing" />

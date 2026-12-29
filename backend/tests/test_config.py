@@ -15,6 +15,16 @@ def test_database_url_gets_the_async_driver(url: str) -> None:
     assert Settings(database_url=url).database_url == "postgresql+asyncpg://u:p@host:5432/db"
 
 
+def test_neon_url_is_made_asyncpg_compatible() -> None:
+    url = (
+        "postgresql://u:p%40x@ep-cool-1-pooler.eu-central-1.aws.neon.tech/neondb"
+        "?sslmode=require&channel_binding=require"
+    )
+    assert Settings(database_url=url).database_url == (
+        "postgresql+asyncpg://u:p%40x@ep-cool-1.eu-central-1.aws.neon.tech/neondb?ssl=require"
+    )
+
+
 def test_production_problems_lists_what_is_missing() -> None:
     settings = Settings(
         groq_api_key="",

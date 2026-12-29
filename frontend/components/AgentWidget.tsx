@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { VOICE_ENABLED, wakeApi } from "@/lib/api";
+
 import { ChatView, type TranscriptLine } from "./ChatView";
 import { VoiceView } from "./VoiceView";
 
@@ -49,6 +51,11 @@ export function AgentWidget() {
   const hide = useCallback(() => {
     setOpen(false);
     launcher.current?.focus();
+  }, []);
+
+  // Start waking the API while the visitor is still reading the page.
+  useEffect(() => {
+    void wakeApi();
   }, []);
 
   useEffect(() => {
@@ -106,7 +113,7 @@ export function AgentWidget() {
                 Tell it about your project. Muhammad follows up by email.
               </p>
             </div>
-            {mode === "text" && !visitorSpoke && !resume && (
+            {VOICE_ENABLED && mode === "text" && !visitorSpoke && !resume && (
               <button
                 type="button"
                 onClick={() => switchTo("voice")}
