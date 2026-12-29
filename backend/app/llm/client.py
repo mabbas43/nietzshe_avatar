@@ -1,10 +1,13 @@
 """Provider-agnostic LLM client. Every LLM call in the app goes through `LLMClient`.
 
-Models are configured as "<provider>:<model>" strings (LLM_CHAT_MODEL / LLM_DOC_MODEL).
-OpenAI and DeepSeek both speak the OpenAI chat-completions protocol, so one adapter
-covers both; only the base URL, key and structured-output support differ.
+LLM_CHAT_MODEL / LLM_DOC_MODEL each hold a comma-separated list of "<provider>:<model>"
+specs. They are tried in order: free tiers have small per-model quotas, so when one model
+fails or is rate limited the next takes over. Providers without an API key are skipped.
+Groq, Gemini and OpenAI all speak the OpenAI chat-completions protocol, so one adapter
+covers them; only the base URL, key and a few request options differ.
 """
 
+import asyncio
 import json
 import logging
 from collections.abc import AsyncIterator
@@ -15,7 +18,7 @@ from typing import Any, Protocol
 import openai
 from pydantic import BaseModel, ValidationError
 
-from app.config import Settings, get_settings
+from app.config import PROVIDERS, Settings, get_settings, split_models
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +32,10 @@ class ModelRole(StrEnum):
 
 class LLMError(Exception):
     """The provider call failed or returned nothing usable."""
+
+
+class LLMRateLimited(LLMError):
+    """The provider refused the call because a quota is used up."""
 
 
 class TokenLimitExceeded(Exception):
@@ -56,9 +63,13 @@ class Usage:
 
 # USD per 1M tokens (input, output), keyed by "<provider>:<model>". Estimates for cost
 # logging only: check the providers' pricing pages and update when they change. Unknown
-# models are logged with cost "unknown" rather than guessed.
+# models are logged with cost "unknown" rather than guessed. Groq and Gemini are used on their
+# free tiers; a key on a billed plan does cost money.
 PRICES_PER_MTOK: dict[str, tuple[float, float]] = {
-    "deepseek:deepseek-chat": (0.28, 0.42),
+    "groq:openai/gpt-oss-120b": (0.0, 0.0),
+    "groq:openai/gpt-oss-20b": (0.0, 0.0),
+    "groq:qwen/qwen3.8-27b": (0.0, 0.0),
+    "gemini:gemini-helium": (0.0, 0.0),
     "openai:gpt-4o": (2.50, 10.00),
     "openai:gpt-4o-mini": (0.15, 0.60),
     "openai:gpt-4.1": (2.00, 8.00),
@@ -124,10 +135,26 @@ class LLMProvider(Protocol):
         ...
 
 
+def _llm_error(model: str, exc: openai.OpenAIError) -> LLMError:
+    kind = LLMRateLimited if isinstance(exc, openai.RateLimitError) else LLMError
+    return kind(f"{model}: {exc}")
+
+
 class OpenAICompatibleProvider:
-    def __init__(self, *, api_key: str, base_url: str | None, supports_json_schema: bool) -> None:
-        self._client = openai.AsyncOpenAI(api_key=api_key, base_url=base_url)
+    def __init__(
+        self,
+        *,
+        api_key: str,
+        base_url: str | None,
+        supports_json_schema: bool,
+        max_retries: int = openai.DEFAULT_MAX_RETRIES,
+        extra_body: dict[str, Any] | None = None,
+    ) -> None:
+        self._client = openai.AsyncOpenAI(
+            api_key=api_key, base_url=base_url, max_retries=max_retries
+        )
         self._supports_json_schema = supports_json_schema
+        self._extra_body = extra_body
 
     async def complete(
         self,
@@ -137,7 +164,7 @@ class OpenAICompatibleProvider:
         json_schema: dict[str, Any] | None = None,
         temperature: float | None = None,
     ) -> ProviderResponse:
-        kwargs: dict[str, Any] = {}
+        kwargs: dict[str, Any] = {"extra_body": self._extra_body}
         if temperature is not None:
             kwargs["temperature"] = temperature
         if json_schema is not None:
@@ -156,7 +183,7 @@ class OpenAICompatibleProvider:
                 **kwargs,
             )
         except openai.OpenAIError as exc:
-            raise LLMError(f"{model}: {exc}") from exc
+            raise _llm_error(model, exc) from exc
 
         text = response.choices[0].message.content if response.choices else None
         if not text:
@@ -178,7 +205,7 @@ class OpenAICompatibleProvider:
         temperature: float | None = None,
         usage_out: list[Usage],
     ) -> AsyncIterator[str]:
-        kwargs: dict[str, Any] = {}
+        kwargs: dict[str, Any] = {"extra_body": self._extra_body}
         if temperature is not None:
             kwargs["temperature"] = temperature
         usage = Usage()
@@ -199,7 +226,7 @@ class OpenAICompatibleProvider:
                 if chunk.choices and chunk.choices[0].delta.content:
                     yield chunk.choices[0].delta.content
         except openai.OpenAIError as exc:
-            raise LLMError(f"{model}: {exc}") from exc
+            raise _llm_error(model, exc) from exc
         finally:
             usage_out.append(usage)
 
@@ -209,13 +236,27 @@ def _build_provider(name: str, settings: Settings) -> LLMProvider:
         return OpenAICompatibleProvider(
             api_key=settings.openai_api_key, base_url=None, supports_json_schema=True
         )
-    if name == "deepseek":
+    # Free tiers: no SDK retries, because a 429 there can mean waiting up to a minute and the
+    # next model in the list is the faster way out. Low reasoning effort keeps replies quick
+    # and saves tokens-per-minute quota.
+    if name == "groq":
         return OpenAICompatibleProvider(
-            api_key=settings.deepseek_api_key,
-            base_url="https://api.deepseek.com",
+            api_key=settings.groq_api_key,
+            base_url="https://api.groq.com/openai/v1",
             supports_json_schema=False,
+            max_retries=0,
+            # Reasoning must never end up in what the visitor sees.
+            extra_body={"reasoning_effort": "low", "include_reasoning": False},
         )
-    raise ValueError(f"unknown LLM provider {name!r} (expected 'openai' or 'deepseek')")
+    if name == "gemini":
+        return OpenAICompatibleProvider(
+            api_key=settings.gemini_api_key,
+            base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+            supports_json_schema=False,
+            max_retries=0,
+            extra_body={"reasoning_effort": "low"},
+        )
+    raise ValueError(f"unknown LLM provider {name!r} (expected one of {', '.join(PROVIDERS)})")
 
 
 def parse_model(spec: str) -> tuple[str, str]:
@@ -223,6 +264,10 @@ def parse_model(spec: str) -> tuple[str, str]:
     if not sep or not provider or not model:
         raise ValueError(f"model must be '<provider>:<model>', got {spec!r}")
     return provider, model
+
+
+# Free quotas are per minute, so background (doc) work waits this long and tries once more.
+RATE_LIMIT_WAIT_SECONDS = 60.0
 
 
 class LLMClient:
@@ -241,28 +286,36 @@ class LLMClient:
     def new_budget(self) -> TokenBudget:
         return TokenBudget(limit=self.max_tokens_per_conversation)
 
-    def _spec(self, role: ModelRole) -> str:
-        return (
+    def _candidates(self, role: ModelRole) -> list[tuple[str, LLMProvider, str]]:
+        """(spec, provider, model) for each usable model of this role, in order."""
+        configured = (
             self._settings.llm_chat_model
             if role is ModelRole.CHAT
             else self._settings.llm_doc_model
         )
+        candidates = []
+        for spec in split_models(configured):
+            name, model = parse_model(spec)
+            if name not in self._providers:
+                if name in PROVIDERS and not self._settings.llm_api_key(name):
+                    continue
+                self._providers[name] = _build_provider(name, self._settings)
+            candidates.append((spec, self._providers[name], model))
+        if not candidates:
+            raise LLMError(f"no API key set for any {role.value} model ({configured})")
+        return candidates
 
-    def _resolve(self, role: ModelRole) -> tuple[LLMProvider, str]:
-        provider_name, model = parse_model(self._spec(role))
-        if provider_name not in self._providers:
-            self._providers[provider_name] = _build_provider(provider_name, self._settings)
-        return self._providers[provider_name], model
-
-    def _record(self, role: ModelRole, usage: Usage, budget: TokenBudget | None, kind: str) -> None:
-        cost = estimate_cost(self._spec(role), usage)
+    def _record(
+        self, role: ModelRole, spec: str, usage: Usage, budget: TokenBudget | None, kind: str
+    ) -> None:
+        cost = estimate_cost(spec, usage)
         if budget is not None:
             budget.add(usage, cost)
         logger.info(
             "llm %s role=%s model=%s prompt_tokens=%d completion_tokens=%d cost_usd=%s",
             kind,
             role.value,
-            self._spec(role),
+            spec,
             usage.prompt_tokens,
             usage.completion_tokens,
             "unknown" if cost is None else f"{cost:.6f}",
@@ -279,12 +332,30 @@ class LLMClient:
     ) -> str:
         if budget is not None:
             budget.check()
-        provider, model = self._resolve(role)
-        response = await provider.complete(
-            model=model, messages=messages, json_schema=json_schema, temperature=temperature
-        )
-        self._record(role, response.usage, budget, "call")
-        return response.text
+        candidates = self._candidates(role)
+        # A visitor is waiting on chat calls, so only doc calls may sit out a rate limit.
+        rounds = 2 if role is ModelRole.DOC else 1
+        for round_no in range(1, rounds + 1):
+            rate_limited = False
+            for spec, provider, model in candidates:
+                try:
+                    response = await provider.complete(
+                        model=model,
+                        messages=messages,
+                        json_schema=json_schema,
+                        temperature=temperature,
+                    )
+                except LLMError as exc:
+                    logger.warning("llm %s failed for role=%s: %s", spec, role.value, exc)
+                    error = exc
+                    rate_limited = rate_limited or isinstance(exc, LLMRateLimited)
+                    continue
+                self._record(role, spec, response.usage, budget, "call")
+                return response.text
+            if not rate_limited or round_no == rounds:
+                break
+            await asyncio.sleep(RATE_LIMIT_WAIT_SECONDS)
+        raise error
 
     async def stream(
         self,
@@ -294,19 +365,31 @@ class LLMClient:
         budget: TokenBudget | None = None,
         temperature: float | None = None,
     ) -> AsyncIterator[str]:
-        """Stream text deltas. Usage is added to `budget` when the stream ends or is closed."""
+        """Stream text deltas. Usage is added to `budget` when the stream ends or is closed.
+
+        Falls back to the next model only while nothing has been yielded: after that the
+        visitor has already seen part of the reply.
+        """
         if budget is not None:
             budget.check()
-        provider, model = self._resolve(role)
-        usage_out: list[Usage] = []
-        try:
-            async for delta in provider.stream(
-                model=model, messages=messages, temperature=temperature, usage_out=usage_out
-            ):
-                yield delta
-        finally:
-            usage = usage_out[0] if usage_out else Usage()
-            self._record(role, usage, budget, "stream")
+        candidates = self._candidates(role)
+        for i, (spec, provider, model) in enumerate(candidates, 1):
+            usage_out: list[Usage] = []
+            started = False
+            try:
+                async for delta in provider.stream(
+                    model=model, messages=messages, temperature=temperature, usage_out=usage_out
+                ):
+                    started = True
+                    yield delta
+                return
+            except LLMError as exc:
+                logger.warning("llm %s failed for role=%s: %s", spec, role.value, exc)
+                if started or i == len(candidates):
+                    raise
+            finally:
+                usage = usage_out[0] if usage_out else Usage()
+                self._record(role, spec, usage, budget, "stream")
 
     async def structured[T: BaseModel](
         self,
@@ -323,7 +406,7 @@ class LLMClient:
         """
         json_schema = schema.model_json_schema()
         # The schema also goes in the prompt: providers without json_schema support
-        # (DeepSeek) only get JSON mode, and JSON mode requires "JSON" in the prompt.
+        # (Groq, Gemini) only get JSON mode, and JSON mode requires "JSON" in the prompt.
         schema_message: ChatMessage = {
             "role": "system",
             "content": "Respond with a single JSON object matching this JSON schema:\n"

@@ -20,9 +20,9 @@ Sessions = async_sessionmaker[AsyncSession]
 def _llm(*responses: str) -> tuple[LLMClient, FakeProvider]:
     provider = FakeProvider(*responses)
     settings = Settings(
-        llm_chat_model="deepseek:deepseek-chat", llm_doc_model="deepseek:deepseek-chat"
+        llm_chat_model="groq:openai/gpt-oss-120b", llm_doc_model="groq:openai/gpt-oss-120b"
     )
-    return LLMClient(settings, providers={"deepseek": provider}), provider
+    return LLMClient(settings, providers={"groq": provider}), provider
 
 
 async def _conversation(

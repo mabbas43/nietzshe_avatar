@@ -27,7 +27,7 @@ Visitor ── text (REST + SSE) ──┐
 Needs Docker, [uv](https://docs.astral.sh/uv/) and Node 22.
 
 ```bash
-cp .env.example .env          # add at least DEEPSEEK_API_KEY (or OPENAI_API_KEY)
+cp .env.example .env          # add at least GROQ_API_KEY (free)
 docker compose up -d db       # Postgres on :5432
 
 cd backend
@@ -40,6 +40,12 @@ cp .env.example .env.local    # NEXT_PUBLIC_API_URL=http://localhost:8000
 npm install
 npm run dev                   # site on :3000
 ```
+
+The default models are free: Groq first, then Gemini if `GEMINI_API_KEY` is set. Free quotas are
+small (Groq: 100 requests/day and 8K tokens/minute per model, and each visitor message uses two
+requests), so the client moves to the next model in the list when one is rate limited. Google may
+use free-tier Gemini content to improve its products, and conversations contain visitors' names
+and emails, so leave that key empty if that's not acceptable.
 
 Without Resend configured, dev writes each email (with its PRD and transcript attachments) to
 `backend/outbox/` instead of sending it. Voice is switched off until `STT_API_KEY`,

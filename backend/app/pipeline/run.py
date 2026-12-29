@@ -23,7 +23,7 @@ from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.config import get_settings
+from app.config import PROVIDERS, get_settings
 from app.db.models import Channel, Conversation, ConversationStatus, Lead, Message, MessageRole
 from app.llm.client import LLMClient, LLMError, ProviderResponse
 from app.logging_setup import conversation_context, setup_logging
@@ -243,7 +243,7 @@ async def _main(argv: list[str]) -> int:
     settings = get_settings()
     providers: dict[str, Any] | None = None
     if args.simulate_llm_outage:
-        providers = {"openai": _OutageProvider(), "deepseek": _OutageProvider()}
+        providers = {name: _OutageProvider() for name in PROVIDERS}
     llm = LLMClient(settings, providers=providers)
     sender = make_sender(settings)
 

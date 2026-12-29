@@ -33,7 +33,7 @@ FIXTURES_DIR = EVALS_DIR / "fixtures"
 RESULTS_DIR = EVALS_DIR / "results"
 
 RECALL_BAR = 0.85
-CONCURRENCY = 5
+CONCURRENCY = 1  # free-tier quotas are per minute; raise it for paid models
 
 
 @dataclass

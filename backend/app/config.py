@@ -8,16 +8,26 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 # Local dev keeps one .env at the repo root; in Docker the vars come from the environment.
 _ROOT_ENV = Path(__file__).resolve().parents[2] / ".env"
 
+PROVIDERS = ("groq", "gemini", "openai")
+
+
+def split_models(value: str) -> list[str]:
+    """ "a:x, b:y" -> ["a:x", "b:y"], in the order they should be tried."""
+    return [spec.strip() for spec in value.split(",") if spec.strip()]
+
 
 class Settings(BaseSettings):
     # env_ignore_empty: blank keys in .env (e.g. NOTIFY_EMAIL=) fall back to the defaults.
     model_config = SettingsConfigDict(env_file=_ROOT_ENV, env_ignore_empty=True, extra="ignore")
 
-    # LLM. Models are "<provider>:<model>", e.g. "deepseek:deepseek-chat" or "openai:gpt-4o".
+    # LLM. Comma-separated "<provider>:<model>" lists, tried in order; providers without a key
+    # are skipped. The defaults are all free. Groq quotas are per model, so chat and doc start
+    # on different ones.
+    groq_api_key: str = ""
+    gemini_api_key: str = ""
     openai_api_key: str = ""
-    deepseek_api_key: str = ""
-    llm_chat_model: str = "deepseek:deepseek-chat"
-    llm_doc_model: str = "deepseek:deepseek-chat"
+    llm_chat_model: str = "groq:openai/gpt-oss-120b,groq:openai/gpt-oss-20b,gemini:gemini-helium"
+    llm_doc_model: str = "groq:qwen/qwen3.8-27b,groq:openai/gpt-oss-120b,gemini:gemini-helium"
     max_tokens_per_conversation: int = 60_000
 
     # Voice
@@ -56,17 +66,26 @@ class Settings(BaseSettings):
                 return "postgresql+asyncpg://" + value[len(prefix) :]
         return value
 
+    def llm_api_key(self, provider: str) -> str:
+        return {
+            "groq": self.groq_api_key,
+            "gemini": self.gemini_api_key,
+            "openai": self.openai_api_key,
+        }.get(provider, "")
+
     def production_problems(self) -> list[str]:
         """Settings that must be present in prod. Voice is optional (it's disabled if unset)."""
         problems = []
-        for role, spec in (
+        for role, models in (
             ("LLM_CHAT_MODEL", self.llm_chat_model),
             ("LLM_DOC_MODEL", self.llm_doc_model),
         ):
-            provider = spec.partition(":")[0]
-            key = {"openai": self.openai_api_key, "deepseek": self.deepseek_api_key}.get(provider)
-            if not key:
-                problems.append(f"{role}={spec} needs {provider.upper()}_API_KEY")
+            providers = [spec.partition(":")[0] for spec in split_models(models)]
+            if unknown := [p for p in providers if p not in PROVIDERS]:
+                problems.append(f"{role}={models} has unknown provider(s): {', '.join(unknown)}")
+            elif not any(self.llm_api_key(p) for p in providers):
+                keys = " or ".join(f"{p.upper()}_API_KEY" for p in dict.fromkeys(providers))
+                problems.append(f"{role}={models} needs {keys}")
         if not (self.resend_api_key and self.notify_email and self.from_email):
             problems.append("RESEND_API_KEY, NOTIFY_EMAIL and FROM_EMAIL must all be set")
         if not self.ip_hash_salt:

@@ -37,7 +37,7 @@ Do not build these. If a task seems to need one, stop and flag it.
 | Frontend | Next.js 15 (App Router), TypeScript, Tailwind CSS |
 | Backend | Python 3.12, FastAPI, Pydantic v2, managed with `uv` |
 | Agent orchestration | LangGraph |
-| LLM | Provider-agnostic via a thin client wrapper. Providers: OpenAI and DeepSeek (both via the OpenAI-compatible API). Two models, set by env as `<provider>:<model>`: `LLM_CHAT_MODEL` (fast, cheap, for live conversation, default `deepseek:deepseek-chat`) and `LLM_DOC_MODEL` (stronger, for extraction + PRD, default `deepseek:deepseek-chat`; any `openai:` model can be swapped in) |
+| LLM | Provider-agnostic via a thin client wrapper. Providers: Groq and Gemini (free tiers) and OpenAI, all via the OpenAI-compatible API. Two model lists, set by env as comma-separated `<provider>:<model>` and tried in order when a model fails or is rate limited: `LLM_CHAT_MODEL` (live conversation, default `groq:openai/gpt-oss-120b,groq:openai/gpt-oss-20b,gemini:gemini-helium`) and `LLM_DOC_MODEL` (extraction + PRD, default `groq:qwen/qwen3.8-27b,groq:openai/gpt-oss-120b,gemini:gemini-helium`). Providers without an API key are skipped; any `openai:` model can be swapped in |
 | STT | Streaming STT provider behind an interface (default: Deepgram) |
 | TTS | Streaming TTS provider behind an interface (default: Cartesia or ElevenLabs) |
 | Voice transport | Browser ↔ backend WebSocket (PCM16 audio frames). Port logic from existing `audio_pipeline.py` / `calls.py` where useful |
@@ -416,11 +416,14 @@ Eval pass bar for v1: field_recall ≥ 0.85 average, hallucination = 0, schema_v
 ## 16. Environment variables (`.env.example`)
 
 ```
-# LLM. Models are "<provider>:<model>"; providers: openai, deepseek
+# LLM. Comma-separated "<provider>:<model>" lists, tried in order; providers without a key are
+# skipped. Providers: groq, gemini, openai. Free keys: https://console.groq.com/keys and
+# https://aistudio.google.com/apikey (Google may use free-tier Gemini content to improve its products)
+GROQ_API_KEY=
+GEMINI_API_KEY=
 OPENAI_API_KEY=
-DEEPSEEK_API_KEY=
-LLM_CHAT_MODEL=deepseek:deepseek-chat
-LLM_DOC_MODEL=deepseek:deepseek-chat
+LLM_CHAT_MODEL=groq:openai/gpt-oss-120b,groq:openai/gpt-oss-20b,gemini:gemini-helium
+LLM_DOC_MODEL=groq:qwen/qwen3.8-27b,groq:openai/gpt-oss-120b,gemini:gemini-helium
 MAX_TOKENS_PER_CONVERSATION=60000
 
 # Voice

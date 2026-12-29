@@ -19,7 +19,7 @@ from app.agent.state import MAX_MESSAGES
 from app.config import Settings, get_settings
 from app.db.models import Conversation, ConversationStatus, Message, MessageRole
 from app.deps import get_llm, get_sender, get_sessions
-from app.llm.client import LLMClient, TokenBudget, Usage, estimate_cost
+from app.llm.client import PRICES_PER_MTOK, LLMClient, TokenBudget, Usage, estimate_cost
 from app.logging_setup import ContextFilter, JSONFormatter, conversation_context
 from app.main import create_app
 from tests.fakes import FakeProvider, FakeSender, sample_prd
@@ -34,11 +34,11 @@ class Api:
         self.provider = FakeProvider()
         self.sender = FakeSender()
         settings = Settings(
-            llm_chat_model="deepseek:deepseek-chat",
-            llm_doc_model="deepseek:deepseek-chat",
+            llm_chat_model="groq:openai/gpt-oss-120b",
+            llm_doc_model="groq:openai/gpt-oss-120b",
             max_tokens_per_conversation=1000,
         )
-        self.llm = LLMClient(settings, providers={"deepseek": self.provider})
+        self.llm = LLMClient(settings, providers={"groq": self.provider})
         self.app = create_app()
         self.app.dependency_overrides[get_sessions] = lambda: sessions
         self.app.dependency_overrides[get_llm] = lambda: self.llm
@@ -260,7 +260,8 @@ def test_json_logs_carry_the_conversation_id() -> None:
 
 def test_cost_estimates() -> None:
     usage = Usage(prompt_tokens=1_000_000, completion_tokens=1_000_000)
-    assert estimate_cost("deepseek:deepseek-chat", usage) == pytest.approx(0.70)
+    assert estimate_cost("openai:gpt-4o-mini", usage) == pytest.approx(0.75)
+    assert estimate_cost("groq:openai/gpt-oss-120b", usage) == 0
     assert estimate_cost("openai:some-new-model", usage) is None
     budget = TokenBudget(limit=10)
     budget.add(Usage(1, 1), 0.5)
@@ -268,7 +269,11 @@ def test_cost_estimates() -> None:
     assert budget.cost_usd == 0.5 and not budget.cost_known
 
 
-async def test_conversation_cost_accumulates_in_agent_state(api: Api) -> None:
+async def test_conversation_cost_accumulates_in_agent_state(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The default models are free, so give this one a price.
+    monkeypatch.setitem(PRICES_PER_MTOK, "groq:openai/gpt-oss-120b", (1.0, 1.0))
     async with api.client() as client:
         cid = await api.create(client)
         api.provider._responses += [json.dumps({}), "Ok. Next?", json.dumps({}), "Sure. More?"]

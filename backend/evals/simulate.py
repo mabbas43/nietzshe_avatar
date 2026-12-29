@@ -33,7 +33,7 @@ from app.schemas.transcript import TranscriptMessage
 from evals.run_evals import RECALL_BAR, RESULTS_DIR, load_fixtures
 from evals.scorers import ExtractionScore, Fixture, score_extraction
 
-CONCURRENCY = 5
+CONCURRENCY = 1  # free-tier quotas are per minute; raise it for paid models
 MAX_VISITOR_TURNS = 24
 LEFT = "<LEFT>"
 

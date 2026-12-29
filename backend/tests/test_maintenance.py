@@ -17,9 +17,9 @@ NOW = datetime(2026, 11, 12, 12, 0, tzinfo=UTC)
 
 def _llm(*responses: str) -> LLMClient:
     settings = Settings(
-        llm_chat_model="deepseek:deepseek-chat", llm_doc_model="deepseek:deepseek-chat"
+        llm_chat_model="groq:openai/gpt-oss-120b", llm_doc_model="groq:openai/gpt-oss-120b"
     )
-    return LLMClient(settings, providers={"deepseek": FakeProvider(*responses)})
+    return LLMClient(settings, providers={"groq": FakeProvider(*responses)})
 
 
 async def _conversation(

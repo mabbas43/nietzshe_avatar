@@ -36,9 +36,9 @@ class Harness:
         self.app = create_app()
         llm = LLMClient(
             Settings(
-                llm_chat_model="deepseek:deepseek-chat", llm_doc_model="deepseek:deepseek-chat"
+                llm_chat_model="groq:openai/gpt-oss-120b", llm_doc_model="groq:openai/gpt-oss-120b"
             ),
-            providers={"deepseek": self.provider},
+            providers={"groq": self.provider},
         )
         self.app.dependency_overrides[get_sessions] = lambda: sessions
         self.app.dependency_overrides[get_llm] = lambda: llm

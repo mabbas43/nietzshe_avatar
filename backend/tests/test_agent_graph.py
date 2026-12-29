@@ -37,7 +37,7 @@ async def _run(
 ) -> tuple[IntakeState, list[str], FakeProvider]:
     provider = FakeProvider(*responses)
     llm = LLMClient(
-        Settings(llm_chat_model="deepseek:deepseek-chat"), providers={"deepseek": provider}
+        Settings(llm_chat_model="groq:openai/gpt-oss-120b"), providers={"groq": provider}
     )
     emitted: list[str] = []
 

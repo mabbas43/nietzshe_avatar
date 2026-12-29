@@ -101,9 +101,9 @@ class Call:
         self.provider = FakeProvider(*responses)
         self.sender = FakeSender()
         settings = Settings(
-            llm_chat_model="deepseek:deepseek-chat", llm_doc_model="deepseek:deepseek-chat"
+            llm_chat_model="groq:openai/gpt-oss-120b", llm_doc_model="groq:openai/gpt-oss-120b"
         )
-        self.llm = LLMClient(settings, providers={"deepseek": self.provider})
+        self.llm = LLMClient(settings, providers={"groq": self.provider})
         self.kw = kw
         self.session: VoiceSession | None = None
         self.task: asyncio.Task[None] | None = None

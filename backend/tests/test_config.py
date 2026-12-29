@@ -17,8 +17,8 @@ def test_database_url_gets_the_async_driver(url: str) -> None:
 
 def test_production_problems_lists_what_is_missing() -> None:
     settings = Settings(
-        deepseek_api_key="",
-        llm_chat_model="deepseek:deepseek-chat",
+        groq_api_key="",
+        llm_chat_model="groq:openai/gpt-oss-120b",
         llm_doc_model="openai:gpt-4o",
         openai_api_key="sk-x",
         resend_api_key="",
@@ -26,7 +26,7 @@ def test_production_problems_lists_what_is_missing() -> None:
         allowed_origins="http://localhost:3000",
     )
     problems = " | ".join(settings.production_problems())
-    assert "DEEPSEEK_API_KEY" in problems
+    assert "GROQ_API_KEY" in problems
     assert "OPENAI_API_KEY" not in problems
     assert "RESEND_API_KEY" in problems
     assert "IP_HASH_SALT" in problems
@@ -35,9 +35,9 @@ def test_production_problems_lists_what_is_missing() -> None:
 
 def test_complete_production_settings_pass() -> None:
     settings = Settings(
-        deepseek_api_key="k",
-        llm_chat_model="deepseek:deepseek-chat",
-        llm_doc_model="deepseek:deepseek-chat",
+        groq_api_key="k",
+        llm_chat_model="groq:openai/gpt-oss-120b",
+        llm_doc_model="groq:openai/gpt-oss-120b",
         resend_api_key="re_x",
         notify_email="me@example.com",
         from_email="bot@example.com",
@@ -45,3 +45,15 @@ def test_complete_production_settings_pass() -> None:
         allowed_origins="https://example.com,https://www.example.com",
     )
     assert settings.production_problems() == []
+
+
+def test_production_accepts_one_key_per_model_list_and_rejects_unknown_providers() -> None:
+    settings = Settings(
+        groq_api_key="",
+        gemini_api_key="k",
+        llm_chat_model="groq:a, gemini:b",
+        llm_doc_model="deepseek:deepseek-chat",
+    )
+    problems = " | ".join(settings.production_problems())
+    assert "LLM_CHAT_MODEL" not in problems
+    assert "unknown provider(s): deepseek" in problems

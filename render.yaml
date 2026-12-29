@@ -5,9 +5,11 @@
 envVarGroups:
   - name: intake-secrets
     envVars:
-      - key: OPENAI_API_KEY
+      - key: GROQ_API_KEY
         sync: false
-      - key: DEEPSEEK_API_KEY
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
         sync: false
       - key: STT_API_KEY
         sync: false
@@ -47,9 +49,9 @@ services:
       - key: ENV
         value: prod
       - key: LLM_CHAT_MODEL
-        value: deepseek:deepseek-chat
+        value: groq:openai/gpt-oss-120b,groq:openai/gpt-oss-20b,gemini:gemini-helium
       - key: LLM_DOC_MODEL
-        value: deepseek:deepseek-chat
+        value: groq:qwen/qwen3.8-27b,groq:openai/gpt-oss-120b,gemini:gemini-helium
       - key: MAX_TOKENS_PER_CONVERSATION
         value: "60000"
       - key: STT_PROVIDER
