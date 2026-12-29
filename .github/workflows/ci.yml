@@ -30,6 +30,12 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           version: "0.10.4"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: backend/evals/mermaid/package-lock.json
+      - run: npm ci --prefix evals/mermaid # the PRD diagram checker, used by the eval scorer tests
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .
